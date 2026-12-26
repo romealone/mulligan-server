@@ -14,7 +14,7 @@ jobs:
       - run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Build both
         run: |
-          docker build -q -f server/Dockerfile -t small .
+          docker build -q -t small server
           docker build -q -f server/Dockerfile.table -t big .
           docker image ls
       - name: A. small image under the new name
