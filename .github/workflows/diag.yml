@@ -1,0 +1,30 @@
+name: Diagnose image push
+on:
+  push:
+    branches: [diag]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build both
+        run: |
+          docker build -q -f server/Dockerfile -t small .
+          docker build -q -f server/Dockerfile.table -t big .
+          docker image ls
+      - name: A. small image under the new name
+        continue-on-error: true
+        run: docker tag small ghcr.io/romealone/mulligan-server:diag-small && docker push ghcr.io/romealone/mulligan-server:diag-small 2>&1 | tail -3
+      - name: B. big image under the name that worked before
+        continue-on-error: true
+        run: docker tag big ghcr.io/romealone/mulligan-relay:diag-big && docker push ghcr.io/romealone/mulligan-relay:diag-big 2>&1 | tail -3
+      - name: C. big image under the new name
+        continue-on-error: true
+        run: docker tag big ghcr.io/romealone/mulligan-server:diag-big && docker push ghcr.io/romealone/mulligan-server:diag-big 2>&1 | tail -3
+      - name: D. sizes of the layers as sent
+        run: docker save big | wc -c; docker history big --format '{{.Size}} {{.CreatedBy}}' | cut -c1-90
