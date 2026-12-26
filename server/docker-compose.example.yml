@@ -1,3 +1,0 @@
-# Superseded by docker-compose.yml in this folder (the relay that exists today).
-# Dedicated tables and a lobby service are still to come; see README.md.
-services: {}

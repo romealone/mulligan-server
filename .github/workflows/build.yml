@@ -1,10 +1,9 @@
-# Every push to main: run the checks, build the app, and publish
-#   - the app (mulligan-app.jar) on the "latest" release of this repository
-#   - the server image on GitHub's container registry: ghcr.io/<owner>/mulligan-server:latest
-#     (the relay and the server tables in one image; see server/entrypoint.sh)
-# A server that runs that image with the updater in server/docker-compose.ghcr.yml
-# picks the new one up by itself.
-name: Build and publish
+# Builds the Mulligan server image on every push to the main branch (and by hand from the
+# Actions tab), starts it once to see that a table opens, and publishes it:
+#   ghcr.io/<owner>/mulligan-server:latest      (the relay and the server tables in one image)
+# A server that runs it with the updater in server/docker-compose.ghcr.yml picks the new
+# one up by itself.
+name: Build
 
 on:
   push:
@@ -12,73 +11,12 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write      # to publish the app on the "latest" release
-  packages: write      # to publish the container images
-
-env:
-  FORGE_VERSION: "2.0.16"
+  contents: read
+  packages: write      # to publish the container image
 
 jobs:
-  app:
-    name: Checks and app
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Use Java 21
-        run: |
-          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
-          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.14.3"
-
-      - name: Module self-tests (no rules engine needed)
-        run: gradle -q check
-
-      - name: Fetch the rules engine (cached)
-        id: forge
-        uses: actions/cache@v4
-        with:
-          path: third_party/forge-app
-          key: forge-app-${{ env.FORGE_VERSION }}
-
-      - name: Unpack the rules engine
-        if: steps.forge.outputs.cache-hit != 'true'
-        run: ./setup.sh
-
-      - name: Build the app
-        run: ./build-app.sh
-
-      - name: Checks on the real rules engine
-        run: |
-          FORGE=third_party/forge-app
-          CP="mulligan-app.jar:$FORGE/forge-gui-mobile-dev-$FORGE_VERSION-jar-with-dependencies.jar"
-          run() { echo "::group::$1"; timeout 600 java -Xmx2g -Djava.awt.headless=true -Dtinylog.level=error -cp "$CP" "dev.mulligan.forge.$1" "${@:2}"; echo "::endgroup::"; }
-          T=engine-forge/src/check
-          run LogWordsCheck
-          run PreconsCheck "$FORGE" /tmp/mulligan-data
-          run TriggerOrderCheck "$FORGE" /tmp/mulligan-data $T/hares-test.dck $T/lands-test.dck
-          run FloatManaCheck "$FORGE" /tmp/mulligan-data $T/float-test.dck $T/lands-test.dck
-          run StopsCheck "$FORGE" /tmp/mulligan-data $T/decks/green.dck $T/lands-test.dck
-
-      - name: Publish the app on the "latest" release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          NOTES="Built from commit $GITHUB_SHA. Put mulligan-app.jar next to play.bat (update.bat does this for you)."
-          if gh release view latest >/dev/null 2>&1; then
-            gh release upload latest mulligan-app.jar --clobber
-            gh release edit latest --notes "$NOTES"
-          else
-            gh release create latest mulligan-app.jar --title "Latest build" --notes "$NOTES" --prerelease
-          fi
-
   images:
     name: Server image
-    needs: app
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

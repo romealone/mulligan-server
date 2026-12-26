@@ -91,10 +91,9 @@ connection carries the game, so a player who drops can come back and the others 
 
 ## Try it without Docker
 
-On any computer with the app built: `relay.bat` (Windows) or `./relay.sh`. Then use
-`127.0.0.1` as the Server on that computer, or its network address from others.
-For a server table as well, also run `table.bat` or `./table.sh` (after the relay).
-Or build the stand-alone jar with `./build-relay.sh` and run `java -jar mulligan-relay.jar`.
+The app's own project, [mulligan-client](https://github.com/romealone/mulligan-client), can
+run a relay from its source folder with `relay.bat` or `./relay.sh`. Then use `127.0.0.1` as
+the Server on that computer, or its network address from others.
 
 ## Settings (environment variables)
 

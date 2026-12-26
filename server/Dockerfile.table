@@ -31,7 +31,7 @@ RUN mkdir /out \
  && jar --create --file /mulligan-server.jar -C /out .
 
 FROM eclipse-temurin:21-jre
-LABEL org.opencontainers.image.source="https://github.com/romealone/mulligan" \
+LABEL org.opencontainers.image.source="https://github.com/romealone/mulligan-server" \
       org.opencontainers.image.description="Mulligan server: relay and server tables" \
       org.opencontainers.image.licenses="GPL-3.0-or-later"
 COPY --from=build --chown=65534:65534 /forge /forge
