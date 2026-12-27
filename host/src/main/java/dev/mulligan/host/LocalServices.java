@@ -25,6 +25,9 @@ public interface LocalServices {
     /** Folders of preconstructed decks that come with the rules engine; offered next to the player's own decks, never changed. */
     default java.util.List<Path> stockDeckDirs() { return java.util.List.of(); }
 
+    /** A card's colour identity as letters from WUBRG (empty for colourless or unknown): what decides which decks a commander may lead. */
+    default String colorIdentity(String cardName) { return ""; }
+
     /** Card names containing the query, best matches first. Empty until {@link #ready()}. */
     List<String> searchCards(String query, int limit);
 

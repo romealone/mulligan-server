@@ -46,6 +46,23 @@ public final class ForgeCatalog {
         return name != null && FModel.getMagicDb().getCommonCards().contains(name);
     }
 
+    /** Colour identity as letters from WUBRG; empty when colourless or when the card is not known. */
+    public static String identity(String name) {
+        if (name == null) return "";
+        PaperCard pc = FModel.getMagicDb().getCommonCards().getCard(name);
+        if (pc == null) return "";
+        ColorSet cs = pc.getRules().getColorIdentity();
+        StringBuilder out = new StringBuilder();
+        if (cs != null) {
+            if (cs.hasWhite()) out.append('W');
+            if (cs.hasBlue()) out.append('U');
+            if (cs.hasBlack()) out.append('B');
+            if (cs.hasRed()) out.append('R');
+            if (cs.hasGreen()) out.append('G');
+        }
+        return out.toString();
+    }
+
     public static View.CardInfo info(String name) {
         if (name == null) return null;
         PaperCard pc = FModel.getMagicDb().getCommonCards().getCard(name);
