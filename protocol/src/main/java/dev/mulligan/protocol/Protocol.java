@@ -11,7 +11,7 @@ public final class Protocol {
     private Protocol() {}
 
     /** Bump on any breaking change to message shapes. Checked in the handshake. */
-    public static final int VERSION = 3;
+    public static final int VERSION = 4;
 
     /** Default port for a game host accepting direct connections. */
     public static final int DEFAULT_HOST_PORT = 47100;

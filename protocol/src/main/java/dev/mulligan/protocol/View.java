@@ -70,7 +70,33 @@ public final class View {
                          Map<String, Integer> manaPool, Map<String, Long> counters,
                          List<Card> hand, List<Card> graveyard, List<Card> exile, List<Card> command,
                          List<PermanentGroup> battlefield, long permanentCount,
-                         List<Reserve> reserves) {}
+                         List<Reserve> reserves,
+                         List<Commander> commanders, List<Card> libraryTop, boolean libraryTopPublic) {
+        /** Without commanders and with nothing known about the library's top card. */
+        public Player(int seat, long life, int handSize, int librarySize,
+                      Map<String, Integer> manaPool, Map<String, Long> counters,
+                      List<Card> hand, List<Card> graveyard, List<Card> exile, List<Card> command,
+                      List<PermanentGroup> battlefield, long permanentCount, List<Reserve> reserves) {
+            this(seat, life, handSize, librarySize, manaPool, counters, hand, graveyard, exile, command,
+                    battlefield, permanentCount, reserves, List.of(), List.of(), false);
+        }
+        public Player withManaPool(Map<String, Integer> pool) {
+            return new Player(seat, life, handSize, librarySize, pool, counters, hand, graveyard, exile, command,
+                    battlefield, permanentCount, reserves, commanders, libraryTop, libraryTopPublic);
+        }
+        public Player withBattlefield(List<PermanentGroup> groups) {
+            return new Player(seat, life, handSize, librarySize, manaPool, counters, hand, graveyard, exile, command,
+                    groups, permanentCount, reserves, commanders, libraryTop, libraryTopPublic);
+        }
+    }
+
+    /**
+     * A player's commander, wherever it is now.
+     *
+     * @param casts how often it has been cast from the command zone (each adds two to its cost)
+     * @param zone  where it is: Command, Battlefield, Graveyard, Exile, Hand, Library or Stack
+     */
+    public record Commander(long id, String cardKey, String name, int casts, String zone) {}
 
     /**
      * Tokens that exceeded the table's object limit and wait off the battlefield. Drawn as

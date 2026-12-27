@@ -101,6 +101,63 @@ final class ViewMapper {
         return new View.Card(cv.getId(), key, key == null ? "" : cv.getCurrentState().getName(), key == null);
     }
 
+    /** A player's commanders with how often each was cast and where it is now. Everyone may know all of this. */
+    private List<View.Commander> commanders(PlayerView p, GameView gv) {
+        List<View.Commander> out = new ArrayList<>();
+        if (p.getCommanders() == null) return out;
+        for (CardView c : p.getCommanders()) {
+            String key = key(c);
+            String name = c.getCurrentState() == null || c.getCurrentState().getName() == null || c.getCurrentState().getName().isEmpty()
+                    ? "Commander" : c.getCurrentState().getName();
+            String zone = whereIs(c.getId(), gv);
+            out.add(new View.Commander(c.getId(), key, name, p.getCommanderCast(c), zone));
+        }
+        return out;
+    }
+
+    /**
+     * Which zone a card is in, found by looking through the zones themselves: the engine's own
+     * note on a commander's card is not kept up to date as it moves.
+     */
+    private static String whereIs(int id, GameView gv) {
+        for (PlayerView each : gv.getPlayers()) {
+            if (holds(each.getCommand(), id)) return "Command";
+            if (holds(each.getBattlefield(), id)) return "Battlefield";
+            if (holds(each.getGraveyard(), id)) return "Graveyard";
+            if (holds(each.getCards(ZoneType.Exile), id)) return "Exile";
+            if (holds(each.getHand(), id)) return "Hand";
+            if (holds(each.getLibrary(), id)) return "Library";
+        }
+        if (gv.getStack() != null) for (StackItemView si : gv.getStack())
+            if (si.getSourceCard() != null && si.getSourceCard().getId() == id) return "Stack";
+        return "";
+    }
+
+    private static boolean holds(Iterable<CardView> cards, int id) {
+        if (cards != null) for (CardView c : cards) if (c.getId() == id) return true;
+        return false;
+    }
+
+    private static CardView topOfLibrary(PlayerView p) {
+        forge.util.collect.FCollectionView<CardView> library = p.getLibrary();
+        return library == null || library.isEmpty() ? null : library.getFirst();
+    }
+
+    /** The top card of a library, when the rules let this viewer see it (revealed to all, or theirs to look at). */
+    private List<View.Card> libraryTop(PlayerView p, PlayerView viewer) {
+        CardView top = topOfLibrary(p);
+        if (top == null || viewer == null || !top.mayPlayerLook(viewer) || key(top) == null) return List.of();
+        return List.of(card(top));
+    }
+
+    /** True when every player may see that top card: it is played revealed. */
+    private static boolean libraryTopPublic(PlayerView p, GameView gv) {
+        CardView top = topOfLibrary(p);
+        if (top == null) return false;
+        for (PlayerView each : gv.getPlayers()) if (!each.getHasLost() && !top.mayPlayerLook(each)) return false;
+        return true;
+    }
+
     private List<View.Card> cards(Iterable<CardView> views) {
         List<View.Card> out = new ArrayList<>();
         if (views != null) for (CardView cv : views) out.add(card(cv));
@@ -170,7 +227,8 @@ final class ViewMapper {
                     floating(p), Map.of(),
                     me ? cards(p.getHand()) : List.of(),
                     cards(piles.getGraveyard()), cards(p.getCards(ZoneType.Exile)), cards(p.getCommand()),
-                    PermanentGrouper.group(states, membership), field.size(), reserves(p, reserved, states)));
+                    PermanentGrouper.group(states, membership), field.size(), reserves(p, reserved, states),
+                    commanders(p, gv), libraryTop(piles, viewer), libraryTopPublic(piles, gv)));
             seat++;
         }
         List<View.StackItem> stack = new ArrayList<>();
@@ -193,8 +251,7 @@ final class ViewMapper {
                         membership.getOrDefault(g.attackTargetGroup(), 0L), membership.getOrDefault(g.blockedGroup(), 0L),
                         host == null ? 0L : membership.getOrDefault(host, host)));
             }
-            players.set(i, new View.Player(pl.seat(), pl.life(), pl.handSize(), pl.librarySize(), pl.manaPool(), pl.counters(),
-                    pl.hand(), pl.graveyard(), pl.exile(), pl.command(), fixed, pl.permanentCount(), pl.reserves()));
+            players.set(i, pl.withBattlefield(fixed));
         }
         idToGroup = membership;
         return new View.Game(seatOf(gv, viewer), GameLogFile.round(gv.getTurn()), seatOf(gv, gv.getPlayerTurn()), -1,
