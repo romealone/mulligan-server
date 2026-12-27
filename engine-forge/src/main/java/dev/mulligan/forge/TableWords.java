@@ -16,6 +16,8 @@ public final class TableWords {
     public static final String PASS_TO_MINE = "Pass until my next turn";
     public static final String PASS_TO_MINE_SHORT = "Pass until my turn";
     /** Starts the label of a card that can only be tapped for mana just now; the table does not light these up. */
+    /** Followed by a player's name. */
+    static final String ATTACK_ALL_AT = "Attack with all: ";
     public static final String TAP_FOR_MANA = "Tap for mana: ";
     /** A prompt that starts with this first says why the last thing tried was not allowed; that part ends at {@link #REFUSED_END} and the table shows it in red. */
     public static final String REFUSED = "Not allowed: ";

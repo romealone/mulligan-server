@@ -130,7 +130,21 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
         int turnSeat = ViewMapper.seatOf(gv, gv.getPlayerTurn());
         Set<String> mine = stops;
         if (mine == null) mine = new HashSet<>(dev.mulligan.protocol.Stops.defaults(ViewMapper.seatOf(gv, self), gv.getPlayers().size()));
-        return mine.contains(dev.mulligan.protocol.Stops.key(turnSeat, gv.getPhase().name()));
+        if (mine.contains(dev.mulligan.protocol.Stops.key(turnSeat, gv.getPhase().name()))) return true;
+        // Having blocked, a player always gets to act before damage (sacrifice the blocker, pump it,
+        // and so on), whether or not they keep a stop in that step.
+        return gv.getPhase() == forge.game.phase.PhaseType.COMBAT_DECLARE_BLOCKERS && blocking(gv, self);
+    }
+
+    /** True if this player has a creature blocking right now. */
+    private static boolean blocking(GameView gv, PlayerView self) {
+        if (gv.getCombat() == null || self == null) return false;
+        for (CardView attacker : gv.getCombat().getAttackers()) {
+            Iterable<CardView> blockers = gv.getCombat().getBlockers(attacker);
+            if (blockers == null) continue;
+            for (CardView b : blockers) if (b.getController() != null && b.getController().getId() == self.getId()) return true;
+        }
+        return false;
     }
 
     private static int attackingCount(GameView gv, PlayerView mine) {
@@ -369,8 +383,15 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
         List<Object> what = new ArrayList<>();
         TableWords.Move say = TableWords.attackers(attackingCount(gv, mine), true);
         if (enable1) { choices.add(new Choice(say.pass(), null, null, null)); what.add((Runnable) ctl::selectButtonOk); }
-        if (enable2) {
-            choices.add(new Choice(label2.equals(words.getMessage("lblAlphaStrike")) ? "Attack with all" : "Remove all attackers", null, null, null));
+        if (enable2 && label2.equals(words.getMessage("lblAlphaStrike"))) {
+            // One button per player who can be attacked, so "everything at Alex" is one click.
+            for (forge.game.GameEntityView d : defenders) {
+                if (!(d instanceof PlayerView target)) continue;
+                choices.add(new Choice(TableWords.ATTACK_ALL_AT + target.getName(), null, null, null));
+                what.add((Runnable) () -> { ctl.selectPlayer(target, null); ctl.selectButtonCancel(); });
+            }
+        } else if (enable2) {
+            choices.add(new Choice("Remove all attackers", null, null, null));
             what.add((Runnable) ctl::selectButtonCancel);
         }
         Selection s = getSelection();
