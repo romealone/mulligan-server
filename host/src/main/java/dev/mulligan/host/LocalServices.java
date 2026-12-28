@@ -59,6 +59,9 @@ public interface LocalServices {
      */
     SeatLink startSolo(String format, Path myDeck, List<Path> aiDecks) throws IOException;
 
+    /** The Horde decks that can be played against: for each, its name and a line about it. */
+    default List<String[]> hordeDecks() { return List.of(); }
+
     /** Folder for settings and for the engine's own files. Created on demand. */
     Path dataDir();
 

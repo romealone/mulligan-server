@@ -114,7 +114,18 @@ public final class ForgeTable {
         // Dandan is ordinary two-player Magic on one shared deck: seat 0's list, held by the last seat.
         final boolean dandan = "Dandan".equalsIgnoreCase(format);
         if (dandan && specs.size() != 2) throw new IOException("Dandan is for exactly two players.");
-        GameType type = dandan ? GameType.Constructed : GameType.valueOf(format);
+        // Horde: everyone at the table is on one side, against a deck that plays itself (see Horde).
+        final boolean horde = Horde.is(format);
+        if (horde && specs.size() > 3) throw new IOException("Horde is for one to three players; the Horde takes the fourth place.");
+        // Survivors may bring Commander decks: if every one of them has a commander, the game is played
+        // by Commander rules (40 life, command zone); otherwise as an ordinary game (20 life).
+        boolean hordeCommanders = horde;
+        if (horde) for (SeatSpec spec : specs) {
+            boolean has = false;
+            for (Entry e : DecklistParser.parse("deck", spec.deckText() == null ? "" : spec.deckText()).entries()) if (e.section() == Section.COMMANDER) has = true;
+            hordeCommanders &= has;
+        }
+        GameType type = dandan ? GameType.Constructed : horde ? (hordeCommanders ? GameType.Commander : GameType.Constructed) : GameType.valueOf(format);
         List<String> warnings = new ArrayList<>();
         List<RegisteredPlayer> players = new ArrayList<>();
         java.util.Map<RegisteredPlayer, forge.gui.interfaces.IGuiGame> guis = new java.util.LinkedHashMap<>();
@@ -140,9 +151,19 @@ public final class ForgeTable {
                 seats.add(seat);
                 guis.put(rp, seat);
             }
+            if (horde) rp.setTeamNumber(0);
             players.add(rp);
         }
         if (seats.isEmpty()) throw new IOException("A table needs at least one human player.");
+        final HordeDecks.List hordeList = horde ? Horde.deckFor(format) : null;
+        if (horde) {
+            Deck d = toForgeDeck(Horde.NAME, Horde.library(hordeList, specs.size(), new java.util.Random()), warnings);
+            RegisteredPlayer rp = new RegisteredPlayer(d);
+            rp.setPlayer(GamePlayerUtil.createAiPlayer(Horde.NAME + " (" + hordeList.name() + ")", specs.size(), "Reckless"));
+            rp.setStartingHand(0);                 // the Horde has no hand
+            rp.setTeamNumber(1);
+            players.add(rp);
+        }
         // The engine's undo records the whole game every time a human may act, and starts over whenever a
         // different human acts. With several humans that costs seconds per step, and undo across players
         // makes no sense anyway, so it is kept for solo play only.
@@ -152,6 +173,7 @@ public final class ForgeTable {
         HostedMatch match = new HostedMatch();
         ViewMapper.sharedDeck = dandan;
         if (dandan) seats.get(0).beforeStart = () -> SharedDeck.install(match.getGame());
+        if (horde) seats.get(0).beforeStart = () -> Horde.install(match.getGame(), hordeList);
         match.startMatch(type, EnumSet.of(type), players, guis);
         if (match.getGame() != null) {
             List<String> header = new ArrayList<>();

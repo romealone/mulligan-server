@@ -31,7 +31,7 @@ public final class ImproviseCheck {
         Game game = GameLogFile.current().game();
         long answered = -1;
         boolean tried = false, offered = false, resolved = false;
-        long tappedArtifacts = 0;
+        long tappedArtifacts = 0, inGraveyardBefore = 0;
         List<String> asked = new ArrayList<>();
         long deadline = System.currentTimeMillis() + 220_000;
         while (System.currentTimeMillis() < deadline && !resolved) {
@@ -39,7 +39,8 @@ public final class ImproviseCheck {
             View.Prompt p = u.prompt();
             if (u.finished()) break;
             if (tried) {
-                resolved = game.getCardsIn(ZoneType.Graveyard).stream().anyMatch(c -> c.getName().equals("Reverse Engineer"));
+                // One more in the graveyard than when it was cast: copies discarded earlier do not count.
+                resolved = game.getCardsIn(ZoneType.Graveyard).stream().filter(c -> c.getName().equals("Reverse Engineer")).count() > inGraveyardBefore;
                 tappedArtifacts = Math.max(tappedArtifacts, game.getCardsIn(ZoneType.Battlefield).stream().filter(c -> c.getName().equals("Ornithopter") && c.isTapped()).count());
                 if (resolved) break;
             }
@@ -62,7 +63,10 @@ public final class ImproviseCheck {
                 int pick;
                 if (thopter >= 0) pick = thopter;                                    // free: get them all out
                 else if (land >= 0 && allIslands < 2) pick = land;                   // stop at two Islands, so mana alone can never pay
-                else if (islands == 2 && thopters >= 3 && spell >= 0) { pick = spell; tried = true; }
+                else if (islands == 2 && thopters >= 3 && spell >= 0) {
+                    pick = spell; tried = true;
+                    inGraveyardBefore = game.getCardsIn(ZoneType.Graveyard).stream().filter(c -> c.getName().equals("Reverse Engineer")).count();
+                }
                 else pick = 0;
                 me.respond(p.promptId(), List.of(pick));
                 continue;
@@ -80,6 +84,8 @@ public final class ImproviseCheck {
                     if (c.objectId() == null && (label.startsWith("Select th") || label.equals("OK") || label.equals("Done"))) accept = i;
                 }
                 if (!picks.isEmpty()) offered = true;
+                long picked = p.choices().stream().filter(c -> c.objectId() != null && String.valueOf(c.label()).endsWith("Ornithopter") && !String.valueOf(c.label()).equals("Ornithopter")).count();
+                if (picked >= 3 && accept >= 0) { me.respond(p.promptId(), List.of(accept)); continue; }     // three pay for {3}; a fourth would be refused
                 if (!picks.isEmpty()) { me.respond(p.promptId(), List.of(picks.get(0))); continue; }
                 if (accept >= 0) { me.respond(p.promptId(), List.of(accept)); continue; }
             }

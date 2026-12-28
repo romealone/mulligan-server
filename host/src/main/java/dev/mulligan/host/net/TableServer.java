@@ -75,7 +75,7 @@ public final class TableServer implements AutoCloseable {
         this.starter = starter;
         this.format = format;
         this.dedicated = hostName == null;
-        for (int i = 0; i < Math.max(2, Math.min(4, seatCount)); i++) {
+        for (int i = 0; i < Math.max(minSeats(format), Math.min(maxSeats(format), seatCount)); i++) {
             Seat s = new Seat();
             s.kind = i == 0 && !dedicated ? SeatKind.HOST : SeatKind.OPEN;
             seats.add(s);
@@ -181,7 +181,7 @@ public final class TableServer implements AutoCloseable {
         broadcastLobby();
     }
 
-    /** True when there are at least two players and every seated player has a deck. */
+    /** True when there are enough players (two; one for Horde) and every seated player has a deck. */
     public synchronized boolean canStart() {
         if (started) return false;
         int players = 0;
@@ -191,8 +191,13 @@ public final class TableServer implements AutoCloseable {
             if (s.deckText == null) return false;
             players++;
         }
-        return players >= 2;
+        return players >= minSeats(format);
     }
+
+    /** Horde is played together against a deck that runs itself: one to three players. Everything else: two to four. */
+    private static boolean horde(String format) { return format != null && format.regionMatches(true, 0, "Horde", 0, 5); }
+    private static int minSeats(String format) { return horde(format) ? 1 : 2; }
+    private static int maxSeats(String format) { return horde(format) ? 3 : 4; }
 
     /** Starts the game and returns the host player's own seat. Empty open seats are dropped. */
     public SeatLink start() throws IOException {
@@ -408,7 +413,7 @@ public final class TableServer implements AutoCloseable {
     private synchronized void configure(String newFormat, int count) {
         if (started) return;
         format = clean(newFormat, format);
-        int n = Math.max(2, Math.min(4, count));
+        int n = Math.max(minSeats(format), Math.min(maxSeats(format), count));
         if (owner >= n) return;
         while (seats.size() > n) {
             Seat gone = seats.remove(seats.size() - 1);
