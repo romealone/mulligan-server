@@ -61,6 +61,8 @@ public final class RevealWords {
      * @param viewer the player reading it, so that their own actions read "You used ..."
      */
     public static String say(String title, List<String> names, Game game, Player viewer) {
+        String named = fromWhom(title, names);          // "Card: Revealing cards from Alex's library": whose cards, and which card asked
+        if (named != null) return named;
         if (game == null || !general(title)) return title;
         SpellAbility sa = game.getStack().isEmpty() ? null : game.getStack().peekAbility();      // nothing resolving: a land being played, say
         if (sa == null || sa.getHostCard() == null || sa.getActivatingPlayer() == null) return plain(title, names);
@@ -89,6 +91,23 @@ public final class RevealWords {
         String key = game.getPhaseHandler().getTurn() + "|" + line;
         if (key.equals(lastNews.put(game, key))) return;
         game.getGameLog().add(GameLogEntryType.INFORMATION, line);
+    }
+
+    private static final java.util.regex.Pattern REVEALING =
+            java.util.regex.Pattern.compile("(?i)^(?:(.+?)\\s*(?: - |: )\\s*)?revealing cards from (your|.+?(?:'s|')) (\\w+)\\s*$");
+
+    /**
+     * "Alex revealed Sol Ring from their library (Ambassador K'Ehleyr)." for the engine's
+     * "Ambassador K'Ehleyr: Revealing cards from Alex's library"; null if the title is not of that kind.
+     */
+    static String fromWhom(String title, List<String> names) {
+        if (title == null) return null;
+        java.util.regex.Matcher m = REVEALING.matcher(title.trim());
+        if (!m.matches()) return null;
+        String card = m.group(1) == null ? "" : m.group(1).replaceAll("\\s*\\(\\d+\\)\\s*$", "").trim();
+        String who = m.group(2).replaceAll("(?:'s|')$", ""), zone = m.group(3).toLowerCase(java.util.Locale.ROOT);
+        boolean me = who.equalsIgnoreCase("your") || who.equalsIgnoreCase("you");
+        return (me ? "You" : who) + " revealed " + list(names) + " from " + (me ? "your " : "their ") + zone + (card.isEmpty() ? "." : " (" + card + ").");
     }
 
     private static final java.util.regex.Pattern WHOSE = java.util.regex.Pattern.compile("(?i)^.*?looking at cards (?:in|from) (.+?)(?:'s|') (\\w+)\\s*$");
