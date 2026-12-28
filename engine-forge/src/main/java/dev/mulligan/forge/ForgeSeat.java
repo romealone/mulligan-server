@@ -597,6 +597,14 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
         List<Choice> choices = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
         boolean priority = message.startsWith("Priority");
+        List<CardView> shownNow = revealedNow;
+        if (!priority && enable1 && !shownNow.isEmpty() && RevealWords.general(message)) {
+            // A revealed hand: list the cards (or, when the player is passing ahead, show them for a
+            // moment and note them in the log), then tell the engine it has been seen.
+            getChoices(message, -1, -1, new ArrayList<>(shownNow), null, null);
+            ctl.selectButtonOk();
+            return true;
+        }
         if (blocking()) return actBlock(ctl, owner);
         int bottom = cardsToBottom();
         if (bottom >= 0) return actBottom(ctl, owner, bottom);
@@ -778,11 +786,20 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
     }
 
     /**
-     * Makes the engine hand a revealed hand over as a list of cards, like every other reveal.
-     * Left alone it puts up a bare "Looking at cards in X's hand" with OK and End Turn and
-     * expects the screen to have turned that hand face up, which this table does not do.
+     * The cards the engine is revealing to this player right now. For most reveals it then asks
+     * for them to be listed; for an opponent's hand it only puts up "Looking at cards in X's hand"
+     * with OK and End Turn and expects the screen to have turned the hand face up. This table
+     * does not do that, so {@link #act()} lists these cards itself when that message comes.
      */
-    @Override public boolean isLibgdxPort() { return true; }
+    private volatile List<CardView> revealedNow = List.of();
+
+    @Override public void showRevealedCards(Iterable<CardView> cards) {
+        List<CardView> all = new ArrayList<>();
+        if (cards != null) for (CardView cv : cards) all.add(cv);
+        revealedNow = all;
+    }
+
+    @Override public void hideRevealedCards() { revealedNow = List.of(); }
 
     @Override public <T> List<T> getChoices(String msg, int min, int max, List<T> choices, List<T> selected, FSerializableFunction<T, String> display) {
         if (choices == null || choices.isEmpty()) return new ArrayList<>();
@@ -1015,6 +1032,22 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
     }
 
     @Override public void message(String msg, String title) {
+        // Being told what somebody chose (a creature type for Herald's Horn, a colour, a number) is
+        // news, not a question: it goes in the log, and the card itself says it when pointed at.
+        boolean news = StackWalker.getInstance().walk(frames -> frames.limit(8).anyMatch(f -> f.getMethodName().equals("notifyOfValue")));
+        if (news) {
+            try {
+                if (getGameController() instanceof forge.player.PlayerControllerHuman human) RevealWords.news(human.getGame(), msg, title);
+            } catch (RuntimeException e) { /* the log is a courtesy */ }
+            return;
+        }
+        if (yield != View.AutoPass.OFF) {
+            // Passing ahead: any other notice goes in the log too, with nothing to click.
+            try {
+                if (getGameController() instanceof forge.player.PlayerControllerHuman human) RevealWords.news(human.getGame(), msg, "");
+            } catch (RuntimeException e) { /* the log is a courtesy */ }
+            return;
+        }
         ask(PromptKind.CONFIRM, msg, List.of(new Choice("OK", null, null, null)), 1, 1);
     }
 

@@ -52,6 +52,13 @@ public final class View {
      */
     public static final String GRANTED = "granted:";
 
+    /**
+     * In a permanent's {@code counters}, a name that starts with this is a note about a choice
+     * made for it ("info:Chosen type: Dog"), with the value 1: shown with the large card when it
+     * is pointed at, never on the card itself.
+     */
+    public static final String INFO = "info:";
+
     public record PermanentGroup(long groupId, int controllerSeat, String cardKey, String name,
                                  boolean token, boolean tapped, boolean summoningSick,
                                  boolean attacking, boolean blocking,

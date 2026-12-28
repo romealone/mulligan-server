@@ -59,7 +59,42 @@ final class ViewMapper {
             if (e.getElement() != null && e.getCount() > 0) out.put(String.valueOf(e.getElement().getName()), e.getCount());
         }
         for (String ability : granted(cv)) out.put(View.GRANTED + ability, 1);
+        for (String note : chosen(cv)) out.put(View.INFO + note, 1);
         return out.isEmpty() ? Map.of() : out;
+    }
+
+    /**
+     * What was chosen for a permanent as it entered or since: the creature type for Herald's Horn,
+     * the colour for a Painter's Servant, a named card, a player, a number, a mode. One short line each.
+     */
+    private static List<String> chosen(CardView cv) {
+        List<String> out = new ArrayList<>();
+        try {
+            if (cv.isFaceDown()) return out;
+            String type = cv.getChosenType(), type2 = cv.getChosenType2();
+            if (type != null && !type.isBlank()) out.add("Chosen type: " + type + (type2 != null && !type2.isBlank() ? " and " + type2 : ""));
+            List<String> colors = cv.getChosenColors();
+            if (colors != null && !colors.isEmpty()) out.add("Chosen colour: " + String.join(", ", colors));
+            List<String> named = cv.getNamedCard();
+            if (named != null && !named.isEmpty()) out.add("Named card: " + String.join(", ", named));
+            PlayerView who = cv.getChosenPlayer();
+            if (who != null) out.add("Chosen player: " + who.getName());
+            String number = cv.getChosenNumber();
+            if (number != null && !number.isBlank()) out.add("Chosen number: " + number);
+            String mode = cv.getChosenMode();
+            if (mode != null && !mode.isBlank()) out.add("Chosen mode: " + clean(mode));
+            if (cv.getChosenDirection() != null) out.add("Chosen direction: " + String.valueOf(cv.getChosenDirection()).toLowerCase(java.util.Locale.ROOT));
+            if (cv.getChosenEvenOdd() != null) out.add("Chosen: " + String.valueOf(cv.getChosenEvenOdd()).toLowerCase(java.util.Locale.ROOT));
+            if (cv.getChosenCards() != null && !cv.getChosenCards().isEmpty()) {
+                List<String> names = new ArrayList<>();
+                for (CardView c : cv.getChosenCards()) if (c.getCurrentState() != null && c.getCurrentState().getName() != null && !c.getCurrentState().getName().isEmpty()) names.add(c.getCurrentState().getName());
+                if (!names.isEmpty()) out.add("Chosen card: " + String.join(", ", names));
+            }
+        } catch (RuntimeException e) {
+            // a note is a courtesy: never worth failing a whole snapshot for
+        }
+        for (int i = 0; i < out.size(); i++) if (out.get(i).length() > 90) out.set(i, out.get(i).substring(0, 88) + "\u2026");
+        return out;
     }
 
     /** The abilities the table marks on a card when something else has given them to it. */

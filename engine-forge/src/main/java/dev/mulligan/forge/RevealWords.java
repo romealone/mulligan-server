@@ -74,6 +74,23 @@ public final class RevealWords {
         return text;
     }
 
+    /** The last piece of news put in each game's log, so that two people at one table do not each add it. */
+    private static final Map<Game, String> lastNews = Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    /**
+     * Puts what a player chose into the log, once: "Alex picked Dog (Herald's Horn)".
+     *
+     * @param card the engine's name for the card it is about, possibly with its number in brackets, or empty
+     */
+    public static void news(Game game, String message, String card) {
+        if (game == null || message == null || message.isBlank()) return;
+        String about = card == null ? "" : card.replaceAll("\\s*\\(\\d+\\)\\s*$", "").trim();
+        String line = ViewMapper.clean(message) + (about.isEmpty() || message.contains(about) ? "" : " (" + about + ")");
+        String key = game.getPhaseHandler().getTurn() + "|" + line;
+        if (key.equals(lastNews.put(game, key))) return;
+        game.getGameLog().add(GameLogEntryType.INFORMATION, line);
+    }
+
     private static final java.util.regex.Pattern WHOSE = java.util.regex.Pattern.compile("(?i)^.*?looking at cards (?:in|from) (.+?)(?:'s|') (\\w+)\\s*$");
 
     /**
