@@ -366,6 +366,7 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
         if (o instanceof CardView cv) {
             String key = mapper.key(cv);
             String name = key == null ? "(hidden card)" : cv.getCurrentState().getName();
+            if (key != null) mapper.learn(name);          // named to this player: they may look it up (the top cards of a library, say)
             return new Choice(label == null ? name : label, (long) cv.getId(), null, null);
         }
         if (o instanceof PlayerView pv) return new Choice(label == null ? pv.getName() : label, null, null, ViewMapper.seatOf(getGameView(), pv));
