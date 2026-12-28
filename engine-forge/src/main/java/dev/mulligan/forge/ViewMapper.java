@@ -39,12 +39,52 @@ final class ViewMapper {
     /** The counters on a permanent by name ("Loyalty", "P1P1"...), so the table can show a planeswalker's loyalty. */
     private static Map<String, Integer> counters(CardView cv) {
         com.google.common.collect.Multiset<forge.game.card.CounterType> all = cv.getCounters();
-        if (all == null || all.isEmpty()) return Map.of();
         Map<String, Integer> out = new java.util.TreeMap<>();
-        for (com.google.common.collect.Multiset.Entry<forge.game.card.CounterType> e : all.entrySet()) {
+        if (all != null) for (com.google.common.collect.Multiset.Entry<forge.game.card.CounterType> e : all.entrySet()) {
             if (e.getElement() != null && e.getCount() > 0) out.put(String.valueOf(e.getElement().getName()), e.getCount());
         }
-        return out;
+        for (String ability : granted(cv)) out.put(View.GRANTED + ability, 1);
+        return out.isEmpty() ? Map.of() : out;
+    }
+
+    /** The abilities the table marks on a card when something else has given them to it. */
+    private static final forge.game.keyword.Keyword[] MARKED = {
+            forge.game.keyword.Keyword.FLYING, forge.game.keyword.Keyword.FIRST_STRIKE, forge.game.keyword.Keyword.DOUBLE_STRIKE,
+            forge.game.keyword.Keyword.DEATHTOUCH, forge.game.keyword.Keyword.LIFELINK, forge.game.keyword.Keyword.TRAMPLE,
+            forge.game.keyword.Keyword.VIGILANCE, forge.game.keyword.Keyword.REACH, forge.game.keyword.Keyword.MENACE,
+            forge.game.keyword.Keyword.HASTE, forge.game.keyword.Keyword.HEXPROOF, forge.game.keyword.Keyword.INDESTRUCTIBLE,
+            forge.game.keyword.Keyword.DEFENDER, forge.game.keyword.Keyword.SHROUD, forge.game.keyword.Keyword.INFECT};
+    private static final Map<String, java.util.Set<String>> PRINTED_ABILITIES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Abilities a permanent has now that are not printed on it: flying from an Aura, trample from
+     * an anthem, haste until end of turn. Tokens and face-down cards are left out, since there is
+     * no printed card to compare them with.
+     */
+    private static List<String> granted(CardView cv) {
+        try {
+            if (cv.isToken() || cv.isFaceDown() || cv.getCurrentState() == null) return List.of();
+            String name = cv.getCurrentState().getName();
+            if (name == null || name.isEmpty()) return List.of();
+            java.util.Set<String> printed = PRINTED_ABILITIES.computeIfAbsent(name, n -> {
+                java.util.Set<String> words = new java.util.HashSet<>();
+                forge.item.PaperCard pc = forge.model.FModel.getMagicDb().getCommonCards().getCard(n);
+                if (pc == null) return java.util.Set.of("?");                 // not a card we can look up: mark nothing
+                if (pc.getRules().getMainPart().getKeywords() != null)
+                    for (String k : pc.getRules().getMainPart().getKeywords()) words.add(k.toLowerCase(java.util.Locale.ROOT).replaceAll("[:\\s].*$", ""));
+                return words;
+            });
+            if (printed.contains("?")) return List.of();
+            List<String> out = new ArrayList<>();
+            for (forge.game.keyword.Keyword k : MARKED) {
+                if (!cv.getCurrentState().hasKeyword(k)) continue;
+                String word = k.toString();
+                if (!printed.contains(word.toLowerCase(java.util.Locale.ROOT).replaceAll("\\s.*$", ""))) out.add(word);
+            }
+            return out;
+        } catch (RuntimeException e) {
+            return List.of();
+        }
     }
 
     static String clean(String s) { return s == null ? "" : s.replaceAll("\\s+", " ").trim(); }
@@ -99,6 +139,31 @@ final class ViewMapper {
     private View.Card card(CardView cv) {
         String key = key(cv);
         return new View.Card(cv.getId(), key, key == null ? "" : cv.getCurrentState().getName(), key == null);
+    }
+
+    /** The counters a player has: poison, experience, energy and whatever else, by name. */
+    private static Map<String, Long> playerCounters(PlayerView p) {
+        com.google.common.collect.Multiset<forge.game.card.CounterType> all = p.getCounters();
+        if (all == null || all.isEmpty()) return Map.of();
+        Map<String, Long> out = new java.util.TreeMap<>();
+        for (com.google.common.collect.Multiset.Entry<forge.game.card.CounterType> e : all.entrySet()) {
+            if (e.getElement() != null && e.getCount() > 0) out.put(String.valueOf(e.getElement().getName()), (long) e.getCount());
+        }
+        return out;
+    }
+
+    /** Combat damage this player has taken from each commander at the table, by that commander's name; 21 from one loses the game. */
+    private static Map<String, Integer> commanderDamage(PlayerView p, GameView gv) {
+        Map<String, Integer> out = new java.util.LinkedHashMap<>();
+        for (PlayerView each : gv.getPlayers()) {
+            if (each.getCommanders() == null) continue;
+            for (CardView c : each.getCommanders()) {
+                int damage = p.getCommanderDamage(c);
+                if (damage <= 0 || c.getCurrentState() == null) continue;
+                out.merge(String.valueOf(c.getCurrentState().getName()), damage, Integer::sum);
+            }
+        }
+        return out;
     }
 
     /** A player's commanders with how often each was cast and where it is now. Everyone may know all of this. */
@@ -224,11 +289,11 @@ final class ViewMapper {
                 continue;
             }
             players.add(new View.Player(seat, p.getLife(), p.getZoneSize(ZoneType.Hand), piles.getZoneSize(ZoneType.Library),
-                    floating(p), Map.of(),
+                    floating(p), playerCounters(p),
                     me ? cards(p.getHand()) : List.of(),
                     cards(piles.getGraveyard()), cards(p.getCards(ZoneType.Exile)), cards(p.getCommand()),
                     PermanentGrouper.group(states, membership), field.size(), reserves(p, reserved, states),
-                    commanders(p, gv), libraryTop(piles, viewer), libraryTopPublic(piles, gv)));
+                    commanders(p, gv), libraryTop(piles, viewer), libraryTopPublic(piles, gv), commanderDamage(p, gv)));
             seat++;
         }
         List<View.StackItem> stack = new ArrayList<>();

@@ -45,6 +45,13 @@ public final class View {
      *                          battle), or 0
      * @param blockedGroup      group id of the attacker this group is blocking, or 0
      */
+    /**
+     * In a permanent's {@code counters}, a name that starts with this is not a counter but an
+     * ability something else has given it ("granted:Flying"), with the value 1. Kept with the
+     * counters so that permanents that differ in what they have been given are never stacked.
+     */
+    public static final String GRANTED = "granted:";
+
     public record PermanentGroup(long groupId, int controllerSeat, String cardKey, String name,
                                  boolean token, boolean tapped, boolean summoningSick,
                                  boolean attacking, boolean blocking,
@@ -71,22 +78,23 @@ public final class View {
                          List<Card> hand, List<Card> graveyard, List<Card> exile, List<Card> command,
                          List<PermanentGroup> battlefield, long permanentCount,
                          List<Reserve> reserves,
-                         List<Commander> commanders, List<Card> libraryTop, boolean libraryTopPublic) {
+                         List<Commander> commanders, List<Card> libraryTop, boolean libraryTopPublic,
+                         Map<String, Integer> commanderDamage) {
         /** Without commanders and with nothing known about the library's top card. */
         public Player(int seat, long life, int handSize, int librarySize,
                       Map<String, Integer> manaPool, Map<String, Long> counters,
                       List<Card> hand, List<Card> graveyard, List<Card> exile, List<Card> command,
                       List<PermanentGroup> battlefield, long permanentCount, List<Reserve> reserves) {
             this(seat, life, handSize, librarySize, manaPool, counters, hand, graveyard, exile, command,
-                    battlefield, permanentCount, reserves, List.of(), List.of(), false);
+                    battlefield, permanentCount, reserves, List.of(), List.of(), false, Map.of());
         }
         public Player withManaPool(Map<String, Integer> pool) {
             return new Player(seat, life, handSize, librarySize, pool, counters, hand, graveyard, exile, command,
-                    battlefield, permanentCount, reserves, commanders, libraryTop, libraryTopPublic);
+                    battlefield, permanentCount, reserves, commanders, libraryTop, libraryTopPublic, commanderDamage);
         }
         public Player withBattlefield(List<PermanentGroup> groups) {
             return new Player(seat, life, handSize, librarySize, manaPool, counters, hand, graveyard, exile, command,
-                    groups, permanentCount, reserves, commanders, libraryTop, libraryTopPublic);
+                    groups, permanentCount, reserves, commanders, libraryTop, libraryTopPublic, commanderDamage);
         }
     }
 

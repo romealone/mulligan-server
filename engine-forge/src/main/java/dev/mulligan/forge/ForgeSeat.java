@@ -77,6 +77,11 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
         View.Prompt p = u.prompt();
         if (p == null || f == null || p.promptId() != promptId || chosen == null) return false;
         if (chosen.size() < p.min() || chosen.size() > p.max()) return false;
+        if (p.kind() == PromptKind.CHOOSE_NUMBER && p.choices().isEmpty()) {
+            // A typed number: the answer is the number itself. Nothing below zero, ever.
+            for (Integer i : chosen) if (i == null || i < 0) return false;
+            return f.complete(List.copyOf(chosen));
+        }
         Set<Integer> seen = new HashSet<>();
         for (Integer i : chosen) if (i == null || i < 0 || i >= p.choices().size() || !seen.add(i)) return false;
         return f.complete(List.copyOf(chosen));
@@ -270,6 +275,43 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
         publish(null);
     }
 
+    /** The range of a number the player is asked to type; set only around such a question. */
+    private long numberLow, numberHigh;
+
+    /**
+     * A number to type in (the value of X, an amount of life to pay) instead of a row of buttons.
+     * The table checks what is typed; this checks again, and asks again if it is not a whole
+     * number in range. Returns null if the player backs out.
+     */
+    private Integer typedNumber(String message, int min, int max) {
+        String ask = message == null || message.isBlank() ? "Choose a number." : message;
+        String problem = null;
+        for (int tries = 0; tries < 20; tries++) {
+            numberLow = min; numberHigh = max;
+            List<Integer> r;
+            try {
+                r = ask(PromptKind.CHOOSE_NUMBER, problem == null ? ask : TableWords.REFUSED + problem + TableWords.REFUSED_END + ask, List.of(), 0, 1);
+            } finally {
+                numberLow = 0; numberHigh = 0;
+            }
+            if (r.isEmpty()) return null;
+            int value = r.get(0);
+            if (value >= min && value <= max) return value;
+            problem = max == Integer.MAX_VALUE ? "it has to be " + min + " or more." : "it has to be from " + min + " to " + max + ".";
+        }
+        return null;
+    }
+
+    @Override public Integer getInteger(String message, int min, int max, boolean sortDesc) {
+        if (max <= min) return min;
+        return typedNumber(message, min, max);
+    }
+
+    @Override public Integer getInteger(String message, int min, int max, int cutoff) {
+        if (max <= min || cutoff < min) return min;
+        return typedNumber(message, min, max);
+    }
+
     private List<Integer> ask(PromptKind kind, String text, List<Choice> choices, int min, int max) {
         text = LogWords.prompt(text);                     // plain words, no internal card numbers
         if (PROMPT_LOG != null) {
@@ -290,12 +332,12 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
             gameLog.asked(who, kind.name(), ViewMapper.clean(text), buttons, clickable);
         }
         publish(new View.Prompt(promptIds.incrementAndGet(), seat, kind, ViewMapper.clean(text),
-                List.copyOf(choices), min, max, 0, 0, 0));
+                List.copyOf(choices), min, max, numberLow, numberHigh, 0));
         try {
             List<Integer> answer = f.get();
             if (gameLog != null) {
                 List<String> picked = new ArrayList<>();
-                for (int i : answer) picked.add(i >= 0 && i < choices.size() ? String.valueOf(choices.get(i).label()) : "?");
+                for (int i : answer) picked.add(i >= 0 && i < choices.size() ? String.valueOf(choices.get(i).label()) : choices.isEmpty() ? String.valueOf(i) : "?");
                 gameLog.answered(who, picked);
             }
             return answer;
