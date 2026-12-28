@@ -200,7 +200,38 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
         return TableWords.priority(gv.getPhase() == null ? null : gv.getPhase().name(), myTurn, turn == null ? null : turn.getName(), card, topMine, owner);
     }
 
+    /** Set once this player has conceded: from then on they are never asked anything. */
+    private volatile boolean conceded;
+    /** Set once this player has left the table for good (Quit, or the host closed it). */
+    private volatile boolean gone;
+    /** Run when this player leaves for good. The table uses it to end a game nobody is at. */
+    volatile Runnable onGone;
+
+    boolean gone() { return gone; }
+
+    @Override public void leaveGame() {
+        gone = true;
+        concedeGame();
+        Runnable r = onGone;
+        if (r != null) ForgeBoot.ui().execute(r);
+    }
+
+    /** Ends a game every human has left, so its AI players do not play on unseen. Runs on the interface thread. */
+    void endAbandoned() {
+        try {
+            if (getGameController() instanceof forge.player.PlayerControllerHuman human) {
+                forge.game.Game game = human.getGame();
+                if (game != null && !game.isGameOver()) game.setGameOver(forge.game.GameEndReason.Draw);
+                human.getInputQueue().onGameOver(true);          // lets go of anything the engine was still waiting on
+            }
+        } catch (RuntimeException e) {
+            reportViewProblem(e);
+        }
+        finished = true;
+    }
+
     @Override public void concedeGame() {
+        conceded = true;
         IGameController c = getGameController();
         if (c != null) ForgeBoot.ui().execute(c::concede);
         CompletableFuture<List<Integer>> f = pending;
@@ -323,6 +354,15 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
             try { java.nio.file.Files.writeString(java.nio.file.Path.of(PROMPT_LOG), b + "\n", java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND); }
             catch (java.io.IOException e) { /* review aid only */ }
         }
+        if (conceded) {
+            // This player has conceded or left. Nobody may be there to answer, and one unanswered
+            // question holds up the thread that every game's questions go through: a game left
+            // during its mulligans froze the next games before a card was dealt. So a conceded
+            // seat is never asked; it gets the smallest legal answer at once.
+            List<Integer> least = new ArrayList<>();
+            for (int i = 0; i < min; i++) least.add(i);
+            return least;
+        }
         CompletableFuture<List<Integer>> f = new CompletableFuture<>();
         pending = f;
         int seat = latest.game() == null ? 0 : Math.max(0, latest.game().viewerSeat());
@@ -418,6 +458,7 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
                 if (++actFailures >= 5) throw new RuntimeException(cause);
                 acted = false;
             }
+            if (conceded) { done.await(20, TimeUnit.MILLISECONDS); idle = 0; continue; }     // answered by itself: never in a tight loop
             if (acted) idle = 0; else if (++idle > 400) throw new IllegalStateException("prompt with no options: " + message);
             done.await(acted ? 5 : 25, TimeUnit.MILLISECONDS);
         }

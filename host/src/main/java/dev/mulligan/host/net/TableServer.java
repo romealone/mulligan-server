@@ -232,6 +232,7 @@ public final class TableServer implements AutoCloseable {
             @Override public boolean respond(long promptId, List<Integer> chosen) { return own.respond(promptId, chosen); }
             @Override public View.CardInfo card(String cardKey) { return own.card(cardKey); }
             @Override public void concedeGame() { own.concedeGame(); }
+            @Override public void leaveGame() { own.leaveGame(); }
             @Override public void setAutoPass(dev.mulligan.protocol.View.AutoPass mode) { own.setAutoPass(mode); }
             @Override public void setStops(List<String> stops) { own.setStops(stops); }
         };
@@ -485,6 +486,7 @@ public final class TableServer implements AutoCloseable {
         if (r != null) r.close();
         synchronized (this) {
             for (Seat s : seats) {
+                if (s.link != null) s.link.leaveGame();          // the table is gone: the game must not run on behind it
                 if (s.connection != null) {
                     s.connection.send(Wire.encode(new HostMessage.Goodbye("The host closed the table.")));
                     s.connection.close();

@@ -37,6 +37,12 @@ public interface SeatLink {
 
     void concedeGame();
 
+    /**
+     * Leaves the table for good: concedes, and tells the table this player is no longer there.
+     * A game that every human has left is ended.
+     */
+    default void leaveGame() { concedeGame(); }
+
     /** Pass for me, without asking, until the end of this turn or until my next turn; OFF takes it back. */
     default void setAutoPass(View.AutoPass mode) {}
 

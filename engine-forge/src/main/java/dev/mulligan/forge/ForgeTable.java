@@ -166,6 +166,14 @@ public final class ForgeTable {
             boolean anyAi = seats.size() < specs.size();
             TokenGate gate = TokenGate.install(match.getGame(), anyAi ? dev.mulligan.engineapi.ObjectBudget.HANDHELD : dev.mulligan.engineapi.ObjectBudget.DESKTOP);
             for (ForgeSeat seat : seats) seat.setGate(gate);
+            // When the last human has left, the game is ended: otherwise the AI players would play it
+            // out unseen, using the processor and the game log, behind whatever is started next.
+            final GameLogFile log = GameLogFile.current();
+            for (ForgeSeat seat : seats) seat.onGone = () -> {
+                for (ForgeSeat s : seats) if (!s.gone()) return;
+                if (log != null) log.note("Every player has left. The game is ended.");
+                for (ForgeSeat s : seats) s.endAbandoned();
+            };
             if (System.getenv("MULLIGAN_TEST_TOKENS") != null) TokenLimitCheck.injectOnTurnTwo(match.getGame());   // screenshots only
         }
         return new Table(new ArrayList<SeatLink>(seats), warnings);
