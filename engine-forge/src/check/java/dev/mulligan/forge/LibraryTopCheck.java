@@ -27,6 +27,7 @@ public final class LibraryTopCheck {
         ForgeBoot.boot(Path.of(args[1]), Path.of(args[2]));
         ForgeTable.allowUndo = false;
         ForgeTable.aiPauseMillis = 0;
+        ForgeTable.targetShowMillis = 0;
         ForgeTable.Table table = ForgeTable.start("Constructed", List.of(
                 new SeatSpec(0, false, "You", "mine", ForgeTable.readDeck(Path.of(args[3]))),
                 new SeatSpec(1, true, "Alex", "theirs", ForgeTable.readDeck(Path.of(args[4])))));

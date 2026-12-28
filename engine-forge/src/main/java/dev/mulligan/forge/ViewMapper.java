@@ -234,8 +234,20 @@ final class ViewMapper {
         List<View.StackItem> stack = new ArrayList<>();
         if (gv.getStack() != null) {
             for (StackItemView si : gv.getStack()) {
+                // What it targets: a permanent as the id of the group it is drawn in, a player as minus (seat + 1).
+                List<Long> targets = new ArrayList<>();
+                for (StackItemView part = si; part != null; part = part.getSubInstance()) {
+                    if (part.getTargetCards() != null) for (CardView t : part.getTargetCards()) {
+                        long id = membership.getOrDefault((long) t.getId(), (long) t.getId());
+                        if (!targets.contains(id)) targets.add(id);
+                    }
+                    if (part.getTargetPlayers() != null) for (PlayerView t : part.getTargetPlayers()) {
+                        long id = -(seatOf(gv, t) + 1L);
+                        if (id < 0 && !targets.contains(id)) targets.add(id);
+                    }
+                }
                 stack.add(new View.StackItem(si.getId(), seatOf(gv, si.getActivatingPlayer()),
-                        key(si.getSourceCard()), LogWords.prompt(clean(si.getText())), List.of()));
+                        key(si.getSourceCard()), LogWords.prompt(clean(si.getText())), targets));
             }
         }
         // Combat links were recorded as permanent ids; now that everyone is grouped, point them at groups.

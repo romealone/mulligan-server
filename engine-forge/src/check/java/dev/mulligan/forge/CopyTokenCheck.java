@@ -19,6 +19,7 @@ public final class CopyTokenCheck {
         ForgeBoot.boot(Path.of(args[0]), Path.of(args[1]));
         ForgeTable.allowUndo = false;
         ForgeTable.aiPauseMillis = 0;
+        ForgeTable.targetShowMillis = 0;
         ForgeTable.Table table = ForgeTable.start("Constructed", List.of(
                 new SeatSpec(0, false, "You", "mine", ForgeTable.readDeck(Path.of(args[2]))),
                 new SeatSpec(1, true, "AI", "theirs", ForgeTable.readDeck(Path.of(args[3])))));

@@ -31,6 +31,8 @@ public final class ForgeTable {
 
     /** How long an instant or sorcery stays on show before anyone can respond or it resolves. */
     public static final int SPELL_SHOW_MILLIS = 1000;
+    /** How long a spell or ability that targets something is held on the stack before the game goes on. */
+    public static volatile int targetShowMillis = 3000;
 
     /**
      * Slows the game down to a pace a person can follow. After an AI opponent plays a land,
@@ -50,6 +52,14 @@ public final class ForgeTable {
             return false;
         }
 
+        private static boolean targets(forge.game.spellability.StackItemView si) {
+            for (forge.game.spellability.StackItemView part = si; part != null; part = part.getSubInstance()) {
+                if (part.getTargetCards() != null && !part.getTargetCards().isEmpty()) return true;
+                if (part.getTargetPlayers() != null && !part.getTargetPlayers().isEmpty()) return true;
+            }
+            return false;
+        }
+
         @com.google.common.eventbus.Subscribe
         public void on(forge.game.event.GameEvent event) {
             if (seats.get(0).gameFinished()) return;
@@ -61,6 +71,9 @@ public final class ForgeTable {
                         && (st.getType().isInstant() || st.getType().isSorcery());
                 if (shown) pause = SPELL_SHOW_MILLIS;
                 if (host != null && !human(host.getController())) pause = Math.max(pause, aiPauseMillis);
+                // Anything that targets a card or a player, cast by anyone, is held for everyone to
+                // see what it is pointed at, whether or not anybody can answer it.
+                if (targets(e.si())) pause = Math.max(pause, targetShowMillis);
             } else if (event instanceof forge.game.event.GameEventLandPlayed e) {
                 if (!human(e.player())) pause = aiPauseMillis;
             } else if (event instanceof forge.game.event.GameEventAttackersDeclared e) {

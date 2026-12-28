@@ -11,8 +11,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.WeakHashMap;
 
 /**
  * Says what happened when cards are shown to the table, the way a player would:
@@ -25,9 +23,6 @@ import java.util.WeakHashMap;
  */
 public final class RevealWords {
     private RevealWords() { }
-
-    /** Spells and abilities whose result has already been put in the log, per game. */
-    private static final Map<Game, Set<Integer>> said = Collections.synchronizedMap(new WeakHashMap<>());
 
     /** True if the engine's title is one of its general ones, which we replace; a card's own wording is kept. */
     static boolean general(String title) {
@@ -76,35 +71,59 @@ public final class RevealWords {
         String text = searches(sa)
                 ? who + " used " + card + " and searched " + (me ? "your" : "their") + " library for " + list(names) + "."
                 : who + " used " + card + " and revealed " + list(names) + ".";
-        // Into the log once, in the words everyone reads (with the name, not "You").
-        Set<Integer> done = said.computeIfAbsent(game, g -> Collections.synchronizedSet(new java.util.HashSet<>()));
-        if (done.add(sa.getId())) {
-            String forAll = searches(sa)
-                    ? by.getName() + " used " + card + " and searched their library for " + list(names) + "."
-                    : by.getName() + " used " + card + " and revealed " + list(names) + ".";
-            game.getGameLog().add(GameLogEntryType.INFORMATION, forAll);
-        }
         return text;
     }
 
-    /** Listens for spells finishing: a library search that showed nothing to the table still gets a line in the log. */
+    /** True if what such a search finds is shown to the table: it goes onto the battlefield, or the card says to reveal it. */
+    static boolean shows(SpellAbility sa) {
+        for (SpellAbility part = sa; part != null; part = part.getSubAbility()) {
+            if (part.getApi() != ApiType.ChangeZone && part.getApi() != ApiType.ChangeZoneAll) continue;
+            if (!part.getParamOrDefault("Origin", "").contains("Library") || part.hasParam("NoReveal")) continue;
+            String to = part.getParamOrDefault("Destination", "");
+            String what = part.getParamOrDefault("ChangeType", "");
+            if (to.equals("Battlefield") || part.hasParam("Reveal")) return true;
+            if (!to.equals("Library") && !what.isEmpty() && !what.equals("Card") && !part.hasParam("Defined")) return true;   // the engine reveals these itself
+        }
+        return false;
+    }
+
+    /**
+     * Listens to the game and writes one line in the log for every library search, whoever
+     * makes it: with the cards found when the table gets to see them, without when it does not.
+     */
     public static final class Watcher {
         private final Game game;
+        private final List<String> found = Collections.synchronizedList(new ArrayList<>());
         public Watcher(Game game) { this.game = game; }
+
+        /** Cards leaving a library while a search is resolving are what it found. */
+        @com.google.common.eventbus.Subscribe
+        public void on(forge.game.event.GameEventCardChangeZone event) {
+            try {
+                if (event.from() == null || event.to() == null || event.card() == null) return;
+                if (event.from().zoneType() != forge.game.zone.ZoneType.Library || event.to().zoneType() == forge.game.zone.ZoneType.Library) return;
+                SpellAbility sa = game.getStack().peekAbility();
+                if (sa == null || !game.getStack().isResolving() || !searches(sa)) return;
+                String name = event.card().getCurrentState() == null ? null : event.card().getCurrentState().getName();
+                if (name != null && !name.isEmpty()) found.add(name);
+            } catch (RuntimeException e) {
+                // words for the log must never get in the way of the game
+            }
+        }
 
         @com.google.common.eventbus.Subscribe
         public void on(forge.game.event.GameEventSpellResolved event) {
             try {
+                List<String> names = new ArrayList<>(found);
+                found.clear();
                 if (event.hasFizzled()) return;
                 SpellAbility sa = game.getStack().peekAbility();
                 if (sa == null || event.spell() == null || sa.getId() != event.spell().getId()) return;
                 if (!searches(sa) || sa.getHostCard() == null || sa.getActivatingPlayer() == null) return;
-                Set<Integer> done = said.computeIfAbsent(game, g -> Collections.synchronizedSet(new java.util.HashSet<>()));
-                if (!done.add(sa.getId())) return;               // what was found has been said already
-                game.getGameLog().add(GameLogEntryType.INFORMATION,
-                        sa.getActivatingPlayer().getName() + " used " + sa.getHostCard().getName() + " and searched their library.");
+                String start = sa.getActivatingPlayer().getName() + " used " + sa.getHostCard().getName() + " and searched their library";
+                game.getGameLog().add(GameLogEntryType.INFORMATION, shows(sa) && !names.isEmpty() ? start + " for " + list(names) + "." : start + ".");
             } catch (RuntimeException e) {
-                // words for the log must never get in the way of the game
+                // as above
             }
         }
     }

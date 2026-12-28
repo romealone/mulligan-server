@@ -28,6 +28,7 @@ public final class CombatCheck {
         ForgeBoot.boot(Path.of(args[1]), Path.of(args[2]));
         ForgeTable.allowUndo = false;
         ForgeTable.aiPauseMillis = 0;
+        ForgeTable.targetShowMillis = 0;
         List<SeatSpec> seats = new ArrayList<>();
         seats.add(new SeatSpec(0, false, "You", "mine", ForgeTable.readDeck(Path.of(args[3]))));
         seats.add(new SeatSpec(1, true, "Alex", "theirs", ForgeTable.readDeck(Path.of(args[4]))));

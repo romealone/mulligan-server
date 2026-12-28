@@ -24,6 +24,7 @@ public final class MulliganCheck {
         ForgeTable.freeMulligans = free;
         ForgeTable.noFreeMulligan = none;
         ForgeTable.aiPauseMillis = 0;
+        ForgeTable.targetShowMillis = 0;
         ForgeTable.Table table = ForgeTable.start(format, List.of(
                 new SeatSpec(0, false, "You", "mine", ForgeTable.readDeck(Path.of(args[2]))),
                 new SeatSpec(1, true, "AI", "theirs", ForgeTable.readDeck(Path.of(args[3])))));
