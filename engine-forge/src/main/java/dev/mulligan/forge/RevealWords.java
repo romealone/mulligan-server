@@ -62,8 +62,8 @@ public final class RevealWords {
      */
     public static String say(String title, List<String> names, Game game, Player viewer) {
         if (game == null || !general(title)) return title;
-        SpellAbility sa = game.getStack().peekAbility();
-        if (sa == null || sa.getHostCard() == null || sa.getActivatingPlayer() == null) return title;
+        SpellAbility sa = game.getStack().isEmpty() ? null : game.getStack().peekAbility();      // nothing resolving: a land being played, say
+        if (sa == null || sa.getHostCard() == null || sa.getActivatingPlayer() == null) return plain(title, names);
         Player by = sa.getActivatingPlayer();
         boolean me = viewer != null && by == viewer;
         String who = me ? "You" : by.getName();
@@ -72,6 +72,23 @@ public final class RevealWords {
                 ? who + " used " + card + " and searched " + (me ? "your" : "their") + " library for " + list(names) + "."
                 : who + " used " + card + " and revealed " + list(names) + ".";
         return text;
+    }
+
+    private static final java.util.regex.Pattern WHOSE = java.util.regex.Pattern.compile("(?i)^.*?looking at cards (?:in|from) (.+?)(?:'s|') (\\w+)\\s*$");
+
+    /**
+     * With nothing resolving to name as the cause: "Alex revealed Shock and Mountain from their hand."
+     * in place of "Looking at cards in Alex's hand". A title that does not fit is left as it is.
+     */
+    static String plain(String title, List<String> names) {
+        if (title == null) return null;
+        java.util.regex.Matcher mine = java.util.regex.Pattern.compile("(?i)^.*?looking at cards (?:in|from) your (\\w+)\\s*$").matcher(title.trim());
+        if (mine.matches()) return "You revealed " + list(names) + " from your " + mine.group(1).toLowerCase(java.util.Locale.ROOT) + ".";
+        java.util.regex.Matcher m = WHOSE.matcher(title.trim());
+        if (!m.matches()) return title;
+        String who = m.group(1), zone = m.group(2).toLowerCase(java.util.Locale.ROOT);
+        if (who.equalsIgnoreCase("your")) return "You revealed " + list(names) + " from your " + zone + ".";
+        return who + " revealed " + list(names) + " from their " + zone + ".";
     }
 
     /** True if what such a search finds is shown to the table: it goes onto the battlefield, or the card says to reveal it. */
@@ -102,7 +119,7 @@ public final class RevealWords {
             try {
                 if (event.from() == null || event.to() == null || event.card() == null) return;
                 if (event.from().zoneType() != forge.game.zone.ZoneType.Library || event.to().zoneType() == forge.game.zone.ZoneType.Library) return;
-                SpellAbility sa = game.getStack().peekAbility();
+                SpellAbility sa = game.getStack().isEmpty() ? null : game.getStack().peekAbility();
                 if (sa == null || !game.getStack().isResolving() || !searches(sa)) return;
                 String name = event.card().getCurrentState() == null ? null : event.card().getCurrentState().getName();
                 if (name != null && !name.isEmpty()) found.add(name);
@@ -117,7 +134,7 @@ public final class RevealWords {
                 List<String> names = new ArrayList<>(found);
                 found.clear();
                 if (event.hasFizzled()) return;
-                SpellAbility sa = game.getStack().peekAbility();
+                SpellAbility sa = game.getStack().isEmpty() ? null : game.getStack().peekAbility();
                 if (sa == null || event.spell() == null || sa.getId() != event.spell().getId()) return;
                 if (!searches(sa) || sa.getHostCard() == null || sa.getActivatingPlayer() == null) return;
                 String start = sa.getActivatingPlayer().getName() + " used " + sa.getHostCard().getName() + " and searched their library";

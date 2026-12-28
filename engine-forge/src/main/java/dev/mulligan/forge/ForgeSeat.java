@@ -766,6 +766,13 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
         return !r.isEmpty() && r.get(0) == 0;
     }
 
+    /**
+     * Makes the engine hand a revealed hand over as a list of cards, like every other reveal.
+     * Left alone it puts up a bare "Looking at cards in X's hand" with OK and End Turn and
+     * expects the screen to have turned that hand face up, which this table does not do.
+     */
+    @Override public boolean isLibgdxPort() { return true; }
+
     @Override public <T> List<T> getChoices(String msg, int min, int max, List<T> choices, List<T> selected, FSerializableFunction<T, String> display) {
         if (choices == null || choices.isEmpty()) return new ArrayList<>();
         List<String> labels = null;
@@ -780,6 +787,12 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
             boolean headings = 0 < choices.stream().filter(c -> String.valueOf(c).startsWith("===")).count() - 1;
             for (int i = 0; i < choices.size(); i++) {
                 Choice c = choice(labels == null ? null : labels.get(i), choices.get(i));
+                // A card being shown to this player is theirs to read, wherever it is: an opponent's
+                // hand is hidden as a rule, but not the card they have just been made to reveal.
+                if (choices.get(i) instanceof CardView shown && shown.getCurrentState() != null && labels == null) {
+                    String real = shown.getCurrentState().getName();
+                    if (real != null && !real.isEmpty()) c = new Choice(real, (long) shown.getId(), null, null);
+                }
                 String label = c.label() == null ? "" : c.label();
                 if (label.startsWith("===")) {
                     if (!headings) continue;                                   // a single heading says nothing
@@ -789,12 +802,26 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
             }
             // Cards shown to the table: say who did what with which card, not "Looking at cards in ...".
             List<String> shownCards = new ArrayList<>();
-            for (T c : choices) if (c instanceof CardView cv && mapper.key(cv) != null) shownCards.add(cv.getCurrentState().getName());
-            if (!shownCards.isEmpty() && shownCards.size() == choices.size()) {
+            for (T c : choices) if (c instanceof CardView cv && cv.getCurrentState() != null && cv.getCurrentState().getName() != null
+                    && !cv.getCurrentState().getName().isEmpty()) shownCards.add(cv.getCurrentState().getName());
+            boolean cardsOnly = !shownCards.isEmpty() && shownCards.size() == choices.size();
+            if (cardsOnly) {
                 try {
                     if (getGameController() instanceof forge.player.PlayerControllerHuman human)
                         msg = RevealWords.say(msg, shownCards, human.getGame(), human.getPlayer());
                 } catch (RuntimeException e) { /* keep the engine's words */ }
+            }
+            if (cardsOnly && yield != View.AutoPass.OFF) {
+                // The player has asked not to be stopped: nothing to click, but nothing lost either.
+                // What was shown goes into the log, where they can read it when they look.
+                try {
+                    if (getGameController() instanceof forge.player.PlayerControllerHuman human) {
+                        String note = msg.endsWith(".") ? msg : msg + ": " + RevealWords.list(shownCards) + ".";
+                        if (msg.startsWith("You ")) note = human.getPlayer().getName() + note.substring(3);
+                        human.getGame().getGameLog().add(forge.game.GameLogEntryType.INFORMATION, "(while you were passing) " + note);
+                    }
+                } catch (RuntimeException e) { /* the log is a courtesy */ }
+                return new ArrayList<>();
             }
             ask(PromptKind.SHOW, msg, lines, 0, 0);
             return new ArrayList<>();
