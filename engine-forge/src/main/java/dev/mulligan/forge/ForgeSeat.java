@@ -603,12 +603,25 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
                 }
             }
         }
+        // Picking several things one click at a time (proliferate, say): what is already picked is
+        // marked, so the table can show it, and the button that ends it says how many that is.
+        Set<Integer> chosenCards = new HashSet<>(), chosenPlayers = new HashSet<>();
+        for (TrackableObject t : s.chosen()) {
+            if (t instanceof CardView cv) chosenCards.add(cv.getId());
+            else if (t instanceof PlayerView pv) chosenPlayers.add(pv.getId());
+        }
+        int chosenCount = chosenCards.size() + chosenPlayers.size();
+        boolean several = !priority && !attackStep && s.max() >= 1 && !(s.min() == 1 && s.max() == 1);    // not a plain "pick one"
+        if (several && enable1 && !choices.isEmpty() && words.getMessage("lblOK").equals(label1)) {
+            choices.set(0, new Choice(chosenCount == 0 ? "Select none" : chosenCount == 1 ? "Select this 1" : "Select these " + chosenCount, null, null, null));
+        }
         for (CardView cv : cards) {
-            choices.add(choice(null, cv));
+            boolean in = several && chosenCards.contains(cv.getId()) && mapper.key(cv) != null;
+            choices.add(choice(in ? TableWords.SELECTED + cv.getCurrentState().getName() : null, cv));
             actions.add(() -> ctl.selectCard(cv, null, null));
         }
         for (TrackableObject t : s.targets()) {
-            if (t instanceof PlayerView pv) { choices.add(choice(null, pv)); actions.add(() -> ctl.selectPlayer(pv, null)); }
+            if (t instanceof PlayerView pv) { choices.add(choice(several && chosenPlayers.contains(pv.getId()) ? TableWords.SELECTED + pv.getName() : null, pv)); actions.add(() -> ctl.selectPlayer(pv, null)); }
             else if (t instanceof StackItemView si) { choices.add(new Choice("Stack: " + ViewMapper.clean(si.getText()), null, null, null)); actions.add(() -> ctl.selectStackItem(si)); }
             else if (t instanceof CardView cv && !cards.contains(cv)) { choices.add(choice(null, cv)); actions.add(() -> ctl.selectCard(cv, null, null)); }
         }

@@ -17,3 +17,10 @@ The patched file keeps Forge's licence (GPL-3.0) and lives in `src/patched/java`
 Checked with `dev.mulligan.forge.TokenLimitCheck` (in `src/check/java`): an effect asking for
 1,000,000,000 tokens created 119 in about 0.4 s with the rest in reserve; removing ten
 tokens brought replacements in from the reserve; removing all at once emptied the reserve.
+
+## `forge.gamemodes.match.input.InputSelectEntitiesFromList` (forge-gui)
+
+One line, `hasAllTargets()`. Forge ends a pick-several question by itself the moment the last
+possible thing is clicked, which leaves no way to take a pick back (proliferate with two
+permanents: click both and it is over). Now only a plain "pick exactly one" ends at the click;
+everything else waits for the player to accept ("Select these 2"). Covered by `SelectSeveralCheck`.

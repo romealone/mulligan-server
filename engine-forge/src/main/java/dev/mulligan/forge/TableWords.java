@@ -16,6 +16,8 @@ public final class TableWords {
     public static final String PASS_TO_MINE = "Pass until my next turn";
     public static final String PASS_TO_MINE_SHORT = "Pass until my turn";
     /** Starts the label of a card that can only be tapped for mana just now; the table does not light these up. */
+    /** In front of the name of something already chosen in a pick-several question; clicking it again takes it back out. */
+    static final String SELECTED = "Selected: ";
     /** Followed by a player's name. */
     static final String ATTACK_ALL_AT = "Attack with all: ";
     public static final String TAP_FOR_MANA = "Tap for mana: ";
