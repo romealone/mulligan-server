@@ -147,6 +147,7 @@ public final class ForgeTable {
             for (SeatSpec sp : specs) header.add("Seat " + (sp.seat() + 1) + ": " + sp.name() + (sp.ai() ? " (AI)" : " (human)") + ", deck \"" + sp.deckName() + "\"");
             GameLogFile.open(ForgeBoot.dataDir, gameLogs, match.getGame(), header);
             match.getGame().subscribeToEvents(new Pacer(seats));
+            match.getGame().subscribeToEvents(new RevealWords.Watcher(match.getGame()));
             // Tables with AI seats get the tighter limit: Forge's AI slows down sharply on wide
             // boards (docs/M0-FINDINGS.md).
             boolean anyAi = seats.size() < specs.size();

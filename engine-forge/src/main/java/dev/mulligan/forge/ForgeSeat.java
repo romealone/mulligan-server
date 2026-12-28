@@ -732,6 +732,15 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
                 }
                 lines.add(c);
             }
+            // Cards shown to the table: say who did what with which card, not "Looking at cards in ...".
+            List<String> shownCards = new ArrayList<>();
+            for (T c : choices) if (c instanceof CardView cv && mapper.key(cv) != null) shownCards.add(cv.getCurrentState().getName());
+            if (!shownCards.isEmpty() && shownCards.size() == choices.size()) {
+                try {
+                    if (getGameController() instanceof forge.player.PlayerControllerHuman human)
+                        msg = RevealWords.say(msg, shownCards, human.getGame(), human.getPlayer());
+                } catch (RuntimeException e) { /* keep the engine's words */ }
+            }
             ask(PromptKind.SHOW, msg, lines, 0, 0);
             return new ArrayList<>();
         }
