@@ -24,3 +24,12 @@ One line, `hasAllTargets()`. Forge ends a pick-several question by itself the mo
 possible thing is clicked, which leaves no way to take a pick back (proliferate with two
 permanents: click both and it is over). Now only a plain "pick exactly one" ends at the click;
 everything else waits for the player to accept ("Select these 2"). Covered by `SelectSeveralCheck`.
+
+## `forge/gamemodes/match/input/InputSelectCardsForConvokeOrImprovise`
+
+The step that asks which creatures or artifacts to tap for convoke, improvise or waterbend did
+not report which cards it accepts (it has no `getSelection()`); Forge's own windows let you click
+any card and then check it. This table only offers what a step reports, so the step showed a lone
+"OK" button and those keywords could never pay for anything. Added: `getSelection()` listing the
+untapped cards it was given and the ones already picked. Nothing else is changed.
+Checked by `ImproviseCheck`.
