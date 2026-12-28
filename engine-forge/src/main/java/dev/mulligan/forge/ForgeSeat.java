@@ -275,6 +275,9 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
         publish(null);
     }
 
+    /** How long a list that is only shown stays up before it goes away by itself; 0 for a question that waits. Set only around such a showing. */
+    private long showMillis;
+
     /** The range of a number the player is asked to type; set only around such a question. */
     private long numberLow, numberHigh;
 
@@ -332,9 +335,16 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
             gameLog.asked(who, kind.name(), ViewMapper.clean(text), buttons, clickable);
         }
         publish(new View.Prompt(promptIds.incrementAndGet(), seat, kind, ViewMapper.clean(text),
-                List.copyOf(choices), min, max, numberLow, numberHigh, 0));
+                List.copyOf(choices), min, max, numberLow, numberHigh, showMillis));
         try {
-            List<Integer> answer = f.get();
+            List<Integer> answer;
+            if (showMillis > 0) {
+                // Something only to be seen: it goes away by itself after a moment.
+                try { answer = f.get(showMillis, java.util.concurrent.TimeUnit.MILLISECONDS); }
+                catch (java.util.concurrent.TimeoutException e) { answer = List.of(); }
+            } else {
+                answer = f.get();
+            }
             if (gameLog != null) {
                 List<String> picked = new ArrayList<>();
                 for (int i : answer) picked.add(i >= 0 && i < choices.size() ? String.valueOf(choices.get(i).label()) : choices.isEmpty() ? String.valueOf(i) : "?");
@@ -804,6 +814,7 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
             List<String> shownCards = new ArrayList<>();
             for (T c : choices) if (c instanceof CardView cv && cv.getCurrentState() != null && cv.getCurrentState().getName() != null
                     && !cv.getCurrentState().getName().isEmpty()) shownCards.add(cv.getCurrentState().getName());
+            for (String name : shownCards) mapper.learn(name);         // shown to this player: theirs to look at
             boolean cardsOnly = !shownCards.isEmpty() && shownCards.size() == choices.size();
             if (cardsOnly) {
                 try {
@@ -821,6 +832,11 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
                         human.getGame().getGameLog().add(forge.game.GameLogEntryType.INFORMATION, "(while you were passing) " + note);
                     }
                 } catch (RuntimeException e) { /* the log is a courtesy */ }
+                // Still shown, the way a spell is: on the table for a few seconds, then the game goes on by itself.
+                if (ForgeTable.targetShowMillis > 0) {
+                    showMillis = ForgeTable.targetShowMillis;
+                    try { ask(PromptKind.SHOW, msg, lines, 0, 0); } finally { showMillis = 0; }
+                }
                 return new ArrayList<>();
             }
             ask(PromptKind.SHOW, msg, lines, 0, 0);

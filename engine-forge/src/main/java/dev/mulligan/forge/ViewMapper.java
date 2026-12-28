@@ -34,6 +34,21 @@ final class ViewMapper {
 
     View.CardInfo card(String key) { return key == null ? null : cards.get(key); }
 
+    /**
+     * Lets this player look a card up by name from now on: for a card that has just been shown
+     * to them, such as one an opponent revealed from their hand, which the table would
+     * otherwise know nothing about.
+     */
+    void learn(String name) {
+        if (name == null || name.isEmpty() || cards.containsKey(name)) return;
+        try {
+            View.CardInfo info = ForgeCatalog.info(name);
+            if (info != null) cards.putIfAbsent(name, info);
+        } catch (RuntimeException e) {
+            // not a card the catalogue knows (a token, say): it stays a plain name
+        }
+    }
+
     Long groupOf(long permanentId) { return idToGroup.get(permanentId); }
 
     /** The counters on a permanent by name ("Loyalty", "P1P1"...), so the table can show a planeswalker's loyalty. */
