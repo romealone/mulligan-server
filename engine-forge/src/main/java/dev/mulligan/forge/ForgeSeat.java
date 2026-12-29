@@ -1193,11 +1193,11 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
             if (left <= 0) give = 0;
             else if (last && defender == null) give = left;            // nowhere else for it to go
             else {
-                String name = b.getCurrentState().getName();
+                String name = damageName(b);
                 List<Choice> options = new ArrayList<>();
                 int cap = Math.min(left, 60);
                 for (int v = 0; v <= cap; v++) options.add(new Choice(v + (v == lethal ? "  (lethal)" : v == left ? "  (all of it)" : ""), null, null, null));
-                List<Integer> r = ask(PromptKind.CHOOSE_NUMBER, who + " has " + left + " damage left to assign. How much to " + name + "? Lethal is " + lethal + ".", options, 1, 1);
+                List<Integer> r = ask(PromptKind.CHOOSE_NUMBER, damageQuestion(who, left, damage, blockers.size(), name, lethal), options, 1, 1);
                 give = r.isEmpty() ? Math.min(left, lethal) : r.get(0);
             }
             if (give < lethal) allLethal = false;
@@ -1209,6 +1209,22 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
             else { CardView lastB = blockers.get(blockers.size() - 1); m.put(lastB, m.get(lastB) + left); }
         }
         return m;
+    }
+
+    /** A blocker as the damage question names it: by name and size, or by size alone when it is face down. */
+    static String damageName(CardView b) {
+        CardView.CardStateView st = b.getCurrentState();
+        String size = st == null ? "" : st.getPower() + "/" + st.getToughness();
+        String name = st == null ? null : st.getName();
+        if (b.isFaceDown() || name == null || name.isBlank()) return "the face-down " + size + " creature";
+        return name + " (" + size + ")";
+    }
+
+    static String damageQuestion(String who, int left, int all, int blockers, String name, int lethal) {
+        String have = left == all
+                ? who + " is blocked by " + blockers + " creatures and has " + all + " damage to share out between them."
+                : who + " has " + left + " of its " + all + " damage still to hand out.";
+        return have + " How much goes to " + name + "? " + lethal + " is enough to destroy it.";
     }
 
     @Override public Map<Object, Integer> assignGenericAmount(CardView source, Map<Object, Integer> target, int amount, boolean atLeastOne, String label) {

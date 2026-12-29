@@ -59,6 +59,13 @@ public final class View {
      */
     public static final String INFO = "info:";
 
+    /**
+     * A note only the player who may look at a face-down permanent is given: the card it really
+     * is ("info:Face-down card: Ainok Tracker"). The words after it are that card's key, so the
+     * large card can be shown when it is pointed at. An older window shows it as a plain note.
+     */
+    public static final String PEEK = INFO + "Face-down card: ";
+
     public record PermanentGroup(long groupId, int controllerSeat, String cardKey, String name,
                                  boolean token, boolean tapped, boolean summoningSick,
                                  boolean attacking, boolean blocking,

@@ -160,6 +160,25 @@ final class ViewMapper {
         if (cv == null) return null;
         CardStateView st = cv.getCurrentState();
         if (st == null || st.getName() == null || st.getName().isEmpty() || cv.isFaceDown()) return null;
+        return key(cv, st);
+    }
+
+    /**
+     * What a face-down permanent really is, for a player the rules let look at it (its controller,
+     * as a rule), or null. Everyone else is told nothing.
+     */
+    String peekKey(CardView cv, PlayerView viewer) {
+        try {
+            if (cv == null || viewer == null || !cv.isFaceDown() || cv.isToken() || !cv.canFaceDownBeShownTo(viewer)) return null;
+            CardStateView st = cv.getAlternateState();
+            if (st == null || st.getName() == null || st.getName().isEmpty()) return null;
+            return key(cv, st);
+        } catch (RuntimeException e) {
+            return null;        // a courtesy: never worth failing a whole snapshot for
+        }
+    }
+
+    private String key(CardView cv, CardStateView st) {
         String stats = st.isCreature() ? st.getPower() + "/" + st.getToughness()
                 : st.isPlaneswalker() && st.getLoyalty() != null ? st.getLoyalty() : "";
         String key = cv.isToken() ? "token:" + st.getName() + ":" + stats : st.getName();
@@ -324,10 +343,13 @@ final class ViewMapper {
                         }
                     }
                 }
+                Map<String, Integer> marks = counters(cv);
+                String peek = key == null ? peekKey(cv, viewer) : null;
+                if (peek != null) { marks = new java.util.LinkedHashMap<>(marks); marks.put(View.PEEK + peek, 1); }
                 states.add(new PermanentState(cv.getId(), seat, key, key == null ? "(face down)" : st.getName(),
                         cv.isToken(), cv.isTapped(), cv.isSick() && creature, cv.isAttacking(), cv.isBlocking(),
                         creature ? st.getPower() : 0, creature ? st.getToughness() : 0, cv.getDamage(),
-                        counters(cv), linked.contains(cv.getId()), attackSeat, attackTarget, blocking));
+                        marks, linked.contains(cv.getId()), attackSeat, attackTarget, blocking));
             }
             boolean me = viewer != null && p.getId() == viewer.getId();
             // With a shared deck the one library and graveyard are kept by the last player; everyone shows those.
