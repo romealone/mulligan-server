@@ -252,14 +252,36 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
 
     /** Publishes a fresh snapshot from the game thread, unless a prompt is on screen. */
     void publishNow() {
-        if (pending != null && !pending.isDone()) return;
-        try { publish(null); } catch (RuntimeException e) { /* next update will carry it */ }
+        synchronized (publishing) {
+            if (pending != null && !pending.isDone()) return;
+            try { publish(null); } catch (RuntimeException e) { /* next update will carry it */ }
+        }
     }
+
+    /**
+     * One picture of the table is made and put out at a time. Pictures without a question are made
+     * by other threads than the game's (Forge's update callbacks, the "stop passing" button), and
+     * reading the table takes a moment. Without this, such a picture could be started just before
+     * a question was asked and put out just after it: the question was then gone from the screen,
+     * the game waited for an answer for ever, and nothing put the question back, because every
+     * later picture is held back while a question is waiting. That is what a player passing ahead
+     * saw as "Stop passing" and nothing else, with the button doing nothing.
+     */
+    private final Object publishing = new Object();
+    private static final ThreadLocal<Boolean> ASKING = new ThreadLocal<>();
+    /** Checks only: makes a picture without a question take this long, to widen that window. */
+    static volatile int testSlowRefreshMillis = Integer.getInteger("mulligan.test.slowRefresh", 0);
+    static volatile boolean testUnguardedRefresh = Boolean.getBoolean("mulligan.test.unguardedRefresh");
 
 
     // ---- publishing -------------------------------------------------------------------------
 
     private void publish(View.Prompt prompt) {
+        if (testUnguardedRefresh) { publishUnlocked(prompt); return; }
+        synchronized (publishing) { publishUnlocked(prompt); }
+    }
+
+    private void publishUnlocked(View.Prompt prompt) {
         GameView gv = getGameView();
         View.Game game = latest.game();
         List<String> log = latest.log();
@@ -282,6 +304,9 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
                 if (prompt != null) reportViewProblem(e);
             }
         }
+        if (prompt == null && testSlowRefreshMillis > 0 && !Boolean.TRUE.equals(ASKING.get())) {
+            try { Thread.sleep(testSlowRefreshMillis); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        }
         latest = new TableUpdate(revisions.incrementAndGet(), game, prompt, log, finished, result, names);
         lastRefresh = System.nanoTime();
     }
@@ -302,9 +327,20 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
 
     /** Called from Forge's update callbacks while the AI or the engine is working. */
     private void refresh() {
+        if (testUnguardedRefresh) {                                  // as it was, for the check that shows the fault
+            if (pending != null && !pending.isDone()) return;
+            if (testSlowRefreshMillis <= 0 && System.nanoTime() - lastRefresh < 40_000_000L) return;
+            publishUnlocked(null);
+            return;
+        }
         if (pending != null && !pending.isDone()) return;           // the prompt snapshot must stay consistent
-        if (System.nanoTime() - lastRefresh < 40_000_000L) return;  // at most 25 snapshots a second
-        publish(null);
+        // (Checks answer at once, so every picture would fall inside this pause: they go without it.)
+        if (testSlowRefreshMillis <= 0 && System.nanoTime() - lastRefresh < 40_000_000L) return;  // at most 25 snapshots a second
+        synchronized (publishing) {
+            // Looked at again now that no other picture is being made: a question may have been asked meanwhile.
+            if (pending != null && !pending.isDone()) return;
+            publishUnlocked(null);
+        }
     }
 
     /** How long a list that is only shown stays up before it goes away by itself; 0 for a question that waits. Set only around such a showing. */
@@ -348,6 +384,12 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
     }
 
     private List<Integer> ask(PromptKind kind, String text, List<Choice> choices, int min, int max) {
+        Boolean was = ASKING.get();
+        ASKING.set(true);
+        try { return askInner(kind, text, choices, min, max); } finally { ASKING.set(was); }
+    }
+
+    private List<Integer> askInner(PromptKind kind, String text, List<Choice> choices, int min, int max) {
         text = LogWords.prompt(text);                     // plain words, no internal card numbers
         if (PROMPT_LOG != null) {
             StringBuilder b = new StringBuilder(kind + " | " + text + " |");
@@ -372,6 +414,11 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
         //  - a step being put to the player again gives way to a question the engine is waiting on;
         //  - when a question is answered and an older one is still waiting, a step is read afresh and
         //    put again (the table has changed under it), and any other question is shown again as it was.
+        if (testSlowRefreshMillis > 0) {
+            // Checks only: the game thread is a moment late to its question, as it is on a full table,
+            // so that a picture already being made is still being made when the question goes out.
+            try { Thread.sleep(8); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        }
         final boolean step = Boolean.TRUE.equals(IN_ACT.get());
         final Waiting mine;
         CompletableFuture<List<Integer>> f = new CompletableFuture<>();
