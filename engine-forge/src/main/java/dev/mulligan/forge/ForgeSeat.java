@@ -234,8 +234,9 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
         conceded = true;
         IGameController c = getGameController();
         if (c != null) ForgeBoot.ui().execute(c::concede);
-        CompletableFuture<List<Integer>> f = pending;
-        if (f != null) f.cancel(false);
+        List<Waiting> all;
+        synchronized (waiting) { all = new ArrayList<>(waiting); }
+        for (Waiting w : all) w.answer.cancel(false);          // every question still waiting, not just the one on screen
     }
 
     /** The label of the button that settles an ordering question without the player choosing. The window looks for it. */
@@ -363,8 +364,23 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
             for (int i = 0; i < min; i++) least.add(i);
             return least;
         }
+        // A question can arrive while another is still waiting for its answer. Paying by clicking a
+        // land that makes "one mana of any colour" is the case that showed it: the click is answered,
+        // the engine's own thread asks which colour, and meanwhile the payment step is put to the
+        // player again. Whichever of the two finished first used to clear the screen, and the other
+        // then waited for ever with nothing for the player to click ("Waiting..."). The rules now:
+        //  - a step being put to the player again gives way to a question the engine is waiting on;
+        //  - when a question is answered and an older one is still waiting, a step is read afresh and
+        //    put again (the table has changed under it), and any other question is shown again as it was.
+        final boolean step = Boolean.TRUE.equals(IN_ACT.get());
+        final Waiting mine;
         CompletableFuture<List<Integer>> f = new CompletableFuture<>();
-        pending = f;
+        synchronized (waiting) {
+            if (step) for (Waiting w : waiting) if (!w.step) throw new AskAgain();
+            mine = new Waiting(f, step);
+            waiting.add(mine);
+            pending = f;
+        }
         int seat = latest.game() == null ? 0 : Math.max(0, latest.game().viewerSeat());
         final GameLogFile gameLog = GameLogFile.current();
         final String who = me == null ? "seat " + (seat + 1) : me.getName();
@@ -374,8 +390,9 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
             for (Choice c : choices) { if (c.objectId() == null && c.seat() == null) buttons.add(String.valueOf(c.label())); else clickable++; }
             gameLog.asked(who, kind.name(), ViewMapper.clean(text), buttons, clickable);
         }
-        publish(new View.Prompt(promptIds.incrementAndGet(), seat, kind, ViewMapper.clean(text),
-                List.copyOf(choices), min, max, numberLow, numberHigh, showMillis));
+        mine.prompt = new View.Prompt(promptIds.incrementAndGet(), seat, kind, ViewMapper.clean(text),
+                List.copyOf(choices), min, max, numberLow, numberHigh, showMillis);
+        publish(mine.prompt);
         try {
             List<Integer> answer;
             if (showMillis > 0) {
@@ -384,6 +401,11 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
                 catch (java.util.concurrent.TimeoutException e) { answer = List.of(); }
             } else {
                 answer = f.get();
+            }
+            if (answer == STALE) {
+                // Displaced by a newer question that has now been answered: the table has moved on.
+                if (gameLog != null) gameLog.note("(the question to " + who + " is put again)");
+                throw new AskAgain();                                             // the engine's step is read afresh
             }
             if (gameLog != null) {
                 List<String> picked = new ArrayList<>();
@@ -397,9 +419,32 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
             for (int i = 0; i < min; i++) fallback.add(i);
             return fallback;
         } finally {
-            pending = null;
-            publish(null);
+            synchronized (waiting) {
+                waiting.remove(mine);
+                Waiting older = waiting.isEmpty() ? null : waiting.get(waiting.size() - 1);
+                if (older == null) { pending = null; publish(null); }
+                else if (older.step) { pending = null; publish(null); older.answer.complete(STALE); }
+                else { pending = older.answer; publish(older.prompt); }
+            }
         }
+    }
+
+    /** A question that has been put to the player and not answered yet. */
+    private static final class Waiting {
+        final CompletableFuture<List<Integer>> answer;
+        final boolean step;                 // put while reading one of the engine's steps (it can simply be read again)
+        volatile View.Prompt prompt;
+        Waiting(CompletableFuture<List<Integer>> answer, boolean step) { this.answer = answer; this.step = step; }
+    }
+    private final List<Waiting> waiting = new ArrayList<>();
+
+    /** The answer given to a question that a newer question displaced: "start over". Compared by identity. */
+    private static final List<Integer> STALE = new ArrayList<>(0);
+    /** True on the thread that is putting one of the engine's steps to the player. */
+    private static final ThreadLocal<Boolean> IN_ACT = new ThreadLocal<>();
+    /** Thrown inside a step whose question was displaced: the step is read and put to the player again. */
+    private static final class AskAgain extends RuntimeException {
+        AskAgain() { super("ask again", null, false, false); }
     }
 
     private Choice choice(String label, Object o) {
@@ -443,7 +488,15 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
             if (finished || (gv != null && gv.isGameOver())) { done.await(100, TimeUnit.MILLISECONDS); continue; }
             boolean acted;
             try {
-                acted = ForgeBoot.ui().submit(this::act).get();
+                acted = ForgeBoot.ui().submit(() -> {
+                    IN_ACT.set(true);
+                    try { return act(); }
+                    catch (AskAgain again) {                         // another question comes first, or the table changed: come round again
+                        try { Thread.sleep(30); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                        return true;
+                    }
+                    finally { IN_ACT.set(false); }
+                }).get();
                 actFailures = 0;
             } catch (ExecutionException e) {
                 // Whatever went wrong while putting the question to the player is written down: Forge
