@@ -1064,6 +1064,16 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
                 return new OrderResult<>(asIs, false);
             }
         }
+        if (all && yield != View.AutoPass.OFF) {
+            // The player is passing ahead and has asked not to be stopped: their triggers go on the
+            // stack as they come. (A player was left looking at this question on an opponent's turn,
+            // expecting to be asked about blocks, and could find nothing to do.)
+            GameLogFile gameLog = GameLogFile.current();
+            if (gameLog != null) gameLog.note("(passing ahead: " + (me == null ? "the player" : me.getName()) + "'s " + items.size() + " abilities go on the stack in the order they came)");
+            List<T> asIs = new ArrayList<>(items);
+            if (dest != null) asIs.addAll(dest);
+            return new OrderResult<>(asIs, false);
+        }
         String text = title + (top == null || top.isBlank() ? "" : " (" + top + ")") + ". Click them in the order you want, first one first.";
         List<Choice> shown = new ArrayList<>(choices);
         if (all) shown.add(0, new Choice(AUTO_ORDER, null, null, null));
