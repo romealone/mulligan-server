@@ -24,6 +24,31 @@ import forge.game.zone.ZoneType;
 public final class BlockReasons {
     private BlockReasons() {}
 
+    /**
+     * Why the blocks as they stand cannot be confirmed, or null when they can. The engine checks
+     * this itself when the player says they are done, but says only "cannot be blocked with 1
+     * creatures you've assigned"; this names the rule.
+     */
+    public static String whole(Game game, forge.game.player.Player defender) {
+        Combat combat = game.getCombat();
+        if (combat == null || defender == null) return null;
+        String raw = CombatUtil.validateBlocks(combat, defender);
+        if (raw == null) return null;
+        for (Card attacker : combat.getAttackers()) {
+            int assigned = 0;
+            for (Card b : combat.getBlockers(attacker)) if (b.getController() == defender) assigned++;
+            if (assigned == 0) continue;
+            int needs = CombatUtil.getMinNumBlockersForAttacker(attacker, defender);
+            if (assigned < needs) {
+                String number = needs == 2 ? "two" : needs == 3 ? "three" : String.valueOf(needs);
+                String rule = attacker.hasKeyword(forge.game.keyword.Keyword.MENACE) && needs == 2 ? attacker.getName() + " has menace: it"
+                        : attacker.getName();
+                return rule + " must be blocked by " + number + " or more creatures, or not at all. You have " + assigned + " blocking it.";
+            }
+        }
+        return LogWords.prompt(raw);                 // every other rule: the engine's own sentence, without its card numbers
+    }
+
     public static String why(Game game, Card attacker, Card blocker, Combat combat) {
         if (attacker == null || blocker == null) return null;
         if (CombatUtil.canBlock(attacker, blocker, combat)) return null;

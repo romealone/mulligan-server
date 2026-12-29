@@ -60,6 +60,17 @@ public final class RevealWords {
      *
      * @param viewer the player reading it, so that their own actions read "You used ..."
      */
+    /** The card whose spell or ability is doing the revealing right now, or null when nothing is on the stack. */
+    static forge.game.card.Card source(Game game) {
+        try {
+            if (game == null || game.getStack().isEmpty()) return null;
+            forge.game.spellability.SpellAbility sa = game.getStack().peekAbility();
+            return sa == null ? null : sa.getHostCard();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
     public static String say(String title, List<String> names, Game game, Player viewer) {
         String named = fromWhom(title, names);          // "Card: Revealing cards from Alex's library": whose cards, and which card asked
         if (named != null) return named;

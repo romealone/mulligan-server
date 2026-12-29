@@ -20,20 +20,24 @@ import java.util.List;
  */
 public final class RevealCheck {
     public static void main(String[] args) throws Exception {
-        boolean shown = args[0].equals("shown");
+        // "timed": as "shown", but with the table's normal few-second display on. The list must then
+        // go away by itself: this check never answers it, and the game must still go on.
+        final boolean timed = args[0].equals("timed");
+        boolean shown = args[0].equals("shown") || timed;
         String card = shown ? "Cultivate" : "Demonic Tutor";
         ForgeBoot.boot(Path.of(args[1]), Path.of(args[2]));
         ForgeTable.allowUndo = false;
         ForgeTable.aiPauseMillis = 0;
-        ForgeTable.targetShowMillis = 0;
+        ForgeTable.targetShowMillis = timed ? 1200 : 0;
         ForgeTable.Table table = ForgeTable.start("Constructed", List.of(
                 new SeatSpec(0, false, "You", "mine", ForgeTable.readDeck(Path.of(args[3]))),
                 new SeatSpec(1, true, "Alex", "theirs", ForgeTable.readDeck(Path.of(args[4])))));
         SeatLink me = table.humanSeats().get(0);
         long answered = -1;
         String heading = null, logLine = null, oldWords = null;
+        boolean timedOut = false, wentOn = false, sourceListed = false;
         long deadline = System.currentTimeMillis() + 200_000;
-        while (System.currentTimeMillis() < deadline && (logLine == null || (shown && heading == null))) {
+        while (System.currentTimeMillis() < deadline && (logLine == null || (shown && heading == null) || (timed && !wentOn))) {
             SeatLink.TableUpdate u = me.latest();
             View.Prompt p = u.prompt();
             if (u.finished()) break;
@@ -43,8 +47,16 @@ public final class RevealCheck {
             }
             if (p == null || p.promptId() == answered || u.game() == null) { Thread.sleep(5); continue; }
             answered = p.promptId();
+            if (timed && heading != null && p.kind() != View.PromptKind.SHOW) wentOn = true;      // a later question: the game went on by itself
             if (p.kind() == View.PromptKind.SHOW) {
-                if (p.text().contains("used " + card)) heading = p.text();
+                if (p.text().contains("used " + card)) {
+                    heading = p.text();
+                    if (timed) {
+                        timedOut = p.timeoutMillis() > 0;
+                        for (int i = 0; i + 1 < p.choices().size(); i++) if ("Played:".equals(p.choices().get(i).label()) && card.equals(p.choices().get(i + 1).label())) sourceListed = true;
+                        continue;                                                              // deliberately not answered
+                    }
+                }
                 if (p.text().toLowerCase().contains("looking at cards")) oldWords = p.text();
             }
             me.respond(p.promptId(), p.min() == 0 ? List.of() : List.of(0));
@@ -55,6 +67,10 @@ public final class RevealCheck {
         boolean ok = logLine != null && oldWords == null
                 && (shown ? heading != null && heading.contains("Alex") && heading.contains("searched their library for") && !logLine.endsWith("library.")
                           : logLine.contains("searched their library."));
+        if (timed) {
+            System.out.println("goes away by itself: " + timedOut + "; lists the card that was played: " + sourceListed + "; the game went on without an answer: " + wentOn);
+            ok &= timedOut && sourceListed && wentOn;
+        }
         System.out.println(ok ? "REVEAL CHECK PASSED" : "REVEAL CHECK FAILED");
         System.exit(ok ? 0 : 1);
     }

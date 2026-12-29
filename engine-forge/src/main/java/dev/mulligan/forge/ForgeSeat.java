@@ -653,7 +653,21 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
         blockRefused = null;
         List<Integer> picked = ask(PromptKind.DECLARE_BLOCKERS,
                 (refused == null ? "" : TableWords.REFUSED + refused + TableWords.REFUSED_END) + sayBlock.text(), withGroups(choices), 1, 2);
-        if (picked.size() == 1 && picked.get(0) < buttons) { ctl.selectButtonOk(); return true; }
+        if (picked.size() == 1 && picked.get(0) < buttons) {
+            // "Done": if the blocks as they stand break a rule (one blocker on a creature with menace,
+            // a creature that must block left out...), say which rule and stay in the step.
+            if (ctl instanceof forge.player.PlayerControllerHuman human) {
+                try { blockRefused = BlockReasons.whole(human.getGame(), human.getPlayer()); }
+                catch (RuntimeException e) { blockRefused = null; }
+                if (blockRefused != null) {
+                    GameLogFile gameLog = GameLogFile.current();
+                    if (gameLog != null) gameLog.note("blocks refused: " + blockRefused);
+                    return true;
+                }
+            }
+            ctl.selectButtonOk();
+            return true;
+        }
         if (picked.size() != 2) return true;
         CardView first = cardAt.get(picked.get(0)), second = cardAt.get(picked.get(1));
         if (first == null || second == null) return true;
@@ -949,6 +963,28 @@ final class ForgeSeat extends AbstractGuiGame implements SeatLink {
                     showMillis = ForgeTable.targetShowMillis;
                     try { ask(PromptKind.SHOW, msg, lines, 0, 0); } finally { showMillis = 0; }
                 }
+                return new ArrayList<>();
+            }
+            if (cardsOnly && !msg.startsWith("You ") && ForgeTable.targetShowMillis > 0) {
+                // Somebody else's search or reveal: nothing here can be answered, so there is nothing to
+                // press. The card that did it and what it showed stay up for a few seconds, the way a
+                // spell does, and the game goes on. (What the player looks at themselves still waits for OK.)
+                try {
+                    if (getGameController() instanceof forge.player.PlayerControllerHuman human) {
+                        forge.game.card.Card source = RevealWords.source(human.getGame());
+                        if (source != null && source.getName() != null && !source.getName().isEmpty() && !shownCards.contains(source.getName())) {
+                            mapper.learn(source.getName());
+                            List<Choice> withSource = new ArrayList<>();
+                            withSource.add(new Choice("Played:", null, null, null));
+                            withSource.add(new Choice(source.getName(), (long) source.getId(), null, null));
+                            withSource.add(new Choice("Shown:", null, null, null));
+                            withSource.addAll(lines);
+                            lines = withSource;
+                        }
+                    }
+                } catch (RuntimeException e) { /* without the source card, then */ }
+                showMillis = ForgeTable.targetShowMillis;
+                try { ask(PromptKind.SHOW, msg, lines, 0, 0); } finally { showMillis = 0; }
                 return new ArrayList<>();
             }
             ask(PromptKind.SHOW, msg, lines, 0, 0);
